@@ -339,31 +339,6 @@ export function drawContainer(g, w, h, z, no, skin) {
   }
 }
 
-export function drawBlock(g, s, z, skin, no) {
-  if (no % 3 !== 2) return drawContainer(g, s, s, z, no, skin);
-  const c = skin.boxes[(no + 3) % skin.boxes.length], side = mix(c, '#5f6bb0', 0.34), rim = shade(c, 0.5), [lite, mid, deep] = skin.wood;
-  g.fillStyle = alpha(INK, 0.85); rr(g, 0.5, -z + 2, s - 1, s + z - 2.5, 5); g.fill();
-  g.fillStyle = mix(deep, '#5f6bb0', 0.2); rr(g, 1.6, s - 8, s - 3.2, 6.6, [0, 0, 4, 4]); g.fill();
-  g.fillStyle = mid; rr(g, 1.6, -z + 3, s - 3.2, s - 3, 4); g.fill();
-  for (let x = 6; x < s - 3; x += 7) { g.fillStyle = alpha(deep, 0.5); g.fillRect(x, -z + 4, 1, s - 5); }
-  g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(3, -z + 4, s - 6, 1);
-  const r = s * 0.205, h = z - 4;
-  for (const [u, v] of [[0.3, 0.3], [0.7, 0.3], [0.3, 0.72], [0.7, 0.72]]) {
-    const x = s * u, y = s * v - z + 3;
-    g.fillStyle = alpha(INK, 0.85); rr(g, x - r - 1.2, y - 1.2, r * 2 + 2.4, h + r + 2.4, r + 1); g.fill();
-    g.fillStyle = side; rr(g, x - r, y, r * 2, h + r * 0.9, [0, 0, r, r]); g.fill();
-    g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(x - r, y + h * 0.35, r * 2, 1.2); g.fillRect(x - r, y + h * 0.75, r * 2, 1.2);
-    g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x - r * 0.65, y + 2, 1.4, h);
-    g.fillStyle = rim; disc(g, x, y, r);
-    g.fillStyle = shade(c, 0.2); disc(g, x, y, r * 0.78);
-    g.fillStyle = alpha('#ffffff', 0.85); disc(g, x + r * 0.35, y - r * 0.3, r * 0.17);
-    g.strokeStyle = alpha(INK, 0.25); g.lineWidth = 0.8; g.beginPath(); g.arc(x, y, r * 0.78, 0, TAU); g.stroke();
-  }
-  g.strokeStyle = skin.rope; g.lineWidth = 1.8; g.globalAlpha = 0.95;
-  g.beginPath(); g.roundRect(s * 0.3 - r - 1, s * 0.3 - z + 3 + h * 0.55 - r, s * 0.4 + r * 2 + 2, s * 0.42 + r * 2, r); g.stroke();
-  g.globalAlpha = 1;
-}
-
 export function drawCrate(g, s, z, hurt, skin) {
   const m = 3, w = s - m * 2, [lite, mid, deep] = skin.wood;
   g.save(); g.translate(m, m);

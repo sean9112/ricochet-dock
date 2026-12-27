@@ -2,7 +2,7 @@ import { CELL, COLS, ROWS, W, H, TANK_R, WEAPONS, TYPES, BLAST_R } from './confi
 import { updateAI, newBrain } from './ai.js';
 import { wrap, turnTo } from './util.js';
 
-export const FLOOR = 0, WALL = 1, CRATE = 2, WATER = 3;
+export const FLOOR = 0, WALL = 1, CRATE = 2, WATER = 3, VOID = 4;
 const PI = Math.PI;
 
 const MINE_ARM = 0.8, MINE_TRIGGER = 50, MINE_FUSE = 0.55, MINE_LIFE = 14;
@@ -12,6 +12,7 @@ export class World {
     this.rng = opt.rng || Math.random;
     this.time = 0;
     this.level = level;
+    this.tutorial = !!level.tutorial;
     this.grid = new Uint8Array(COLS * ROWS);
     this.crates = new Map();
     this.tanks = [];
@@ -31,6 +32,7 @@ export class World {
         const ch = row[c], i = r * COLS + c;
         if (ch === '#') this.grid[i] = WALL;
         else if (ch === '~') this.grid[i] = WATER;
+        else if (ch === '_') this.grid[i] = VOID;
         else if (ch === 'x') { this.grid[i] = CRATE; this.crates.set(i, 2); }
         else if (ch === 'P') this.player = this.addTank('player', c, r, 0, !!opt.demo);
         else if (ch === 'a' || ch === 'b') this.spawns[ch === 'a' ? 0 : 1].push({ x: (c + 0.5) * CELL, y: (r + 0.5) * CELL });

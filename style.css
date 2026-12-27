@@ -124,12 +124,6 @@ h1 {
 h1 span:nth-child(even) { color: #ffd0e2; }
 .menu { display: grid; gap: 12px; width: min(380px, 100%); }
 .menu .go { min-height: 64px; font-size: 24px; }
-.keys { margin-top: 6px; padding: 8px 14px; border-radius: 14px; background: var(--ink); color: var(--paper); font-size: 14px; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 16px; box-shadow: 0 4px 0 rgba(42, 48, 98, .35); }
-.keys span { white-space: nowrap; }
-.touch .keys.finger { display: flex; }
-kbd { display: inline-block; min-width: 24px; padding: 0 6px; margin: 0 1px; font: 900 12px/20px var(--font); color: var(--ink); background: var(--paper); border-radius: 6px; box-shadow: 0 2px 0 var(--pink); text-align: center; }
-.finger, .touch .mouse { display: none; }
-.touch .finger { display: block; }
 @media (max-height: 520px) and (min-aspect-ratio: 4/3) {
   #title { grid-template-rows: none; grid-template-columns: 1fr auto; gap: 24px; padding: 20px 32px; text-align: left; }
   .brand { justify-items: start; } h1 { font-size: min(22vh, 96px); -webkit-text-stroke-width: 10px; text-shadow: 0 6px 0 var(--ink); }
@@ -159,7 +153,7 @@ kbd { display: inline-block; min-width: 24px; padding: 0 6px; margin: 0 1px; fon
 #levelGrid { overflow-y: auto; padding: 0 4px 8px; }
 #levelGrid h3 { font-size: 15px; font-weight: 900; letter-spacing: .1em; padding: 14px 0 8px; }
 #levelGrid h3::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; border: var(--edge); border-radius: 4px; background: var(--sun); vertical-align: -1px; }
-#levelGrid .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; }
+#levelGrid .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
 @media (max-width: 760px) { #levelGrid .grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); } }
 #levelGrid button { display: grid; justify-items: start; gap: 2px; padding: 8px 10px 10px; text-align: left; font-size: 14px; }
 #levelGrid button b { font-size: 24px; font-weight: 900; line-height: 1; }

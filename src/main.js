@@ -63,7 +63,7 @@ function layout(keep) {
   }
   const r = region(cw, ch), rot = fit(r, true) > fit(r, false) * 1.12;
   input.rotated = rot;
-  view.setWorld(world, { ...opt, zone: ZONE_OF(run.level), number: run.level + 1, region: r, rotate: rot });
+  view.setWorld(world, { ...opt, zone: ZONE_OF(run.level), number: run.level + 1, region: r, rotate: rot, hints: input.touch ? 'touch' : 'mouse' });
 }
 
 function setMode(m) {
@@ -81,7 +81,8 @@ function setMode(m) {
 }
 
 function newDemo() {
-  const n = Math.floor(Math.random() * LEVELS.length);
+  const pool = LEVELS.map((l, i) => i).filter((i) => !LEVELS[i].tutorial && !LEVELS[i].melee);
+  const n = pool[Math.floor(Math.random() * pool.length)];
   demo = { n, zone: ZONE_OF(n), world: new World(LEVELS[n], { demo: true, rng: seeded(Date.now() & 0xffff) }) };
   demoWait = 0;
 }
@@ -195,7 +196,7 @@ function advance() {
     if (run.level + 1 >= TOTAL) {
       save.run = null; store();
       audio.play('victory');
-      return finish('港灣平定', `二十個泊位全部清空，總共擊毀 ${run.kills} 台戰車。`, [], '從第 1 關再玩一次', () => startRun(0));
+      return finish('港灣平定', `三十個泊位全部清空，總共擊毀 ${run.kills} 台戰車。`, [], '從第 1 關再玩一次', () => startRun(0));
     }
     run.level++;
     run.dead = new Set();
@@ -558,7 +559,7 @@ function boot(scene) {
   view = scene;
   input = createInput(game.canvas, $('stick'));
   input.on('pause', pause);
-  input.on('touch', (on) => { body.classList.toggle('touch', on); });
+  input.on('touch', (on) => { body.classList.toggle('touch', on); layout(true); });
   body.classList.toggle('touch', input.touch);
   view.onFrame = frame;
   resize();

@@ -1,6 +1,6 @@
 import { CELL, COLS, ROWS, W, H } from './config.js';
-import { WALL, WATER, FLOOR } from './world.js';
-import { layer, random, rr, disc, poly, soft, alpha, mix, drawContainer, drawBlock, drawCrate, TAU, INK } from './sprites.js';
+import { WALL, WATER, FLOOR, VOID } from './world.js';
+import { layer, random, rr, disc, poly, soft, alpha, mix, drawContainer, drawCrate, TAU, INK } from './sprites.js';
 
 export const EDGE = 18, BH = 10, WALL_Z = 18, CRATE_Z = 14, BZ = 9;
 export const MX = EDGE + 6, MT = EDGE + BH + 26, MB = EDGE + 8;
@@ -21,8 +21,7 @@ export function packWalls(world, number, px, skin) {
     const [img, g] = layer(w * CELL, h * CELL + WALL_Z, px);
     g.translate(0, WALL_Z);
     const no = Math.floor(rnd() * 1000);
-    if (n === 1) drawBlock(g, CELL, WALL_Z, skin, no);
-    else drawContainer(g, w * CELL, h * CELL, WALL_Z, no, skin);
+    drawContainer(g, w * CELL, h * CELL, WALL_Z, no, skin);
     out.push({ x: c * CELL, y: r * CELL, w: w * CELL, h: h * CELL, img });
   }
   return out;
@@ -139,8 +138,9 @@ function markings(g, rnd, world, number, pieces, skin) {
   g.save();
   g.globalAlpha = 0.55;
   g.strokeStyle = '#ffffff'; g.lineWidth = 4;
-  g.beginPath(); g.arc(W / 2, H / 2, 92, 0, TAU); g.stroke();
-  g.lineWidth = 1.5; g.setLineDash([6, 6]); g.beginPath(); g.arc(W / 2, H / 2, 80, 0, TAU); g.stroke(); g.setLineDash([]);
+  const band = bandOf(world), my = band ? (band.y - CELL) / 2 : H / 2;
+  g.beginPath(); g.arc(W / 2, my, 92, 0, TAU); g.stroke();
+  g.lineWidth = 1.5; g.setLineDash([6, 6]); g.beginPath(); g.arc(W / 2, my, 80, 0, TAU); g.stroke(); g.setLineDash([]);
   g.globalAlpha = 1;
   g.restore();
   for (let r = 1; r < ROWS; r += 2) for (let c = 1; c < COLS; c += 2) {
@@ -254,6 +254,79 @@ function water(g, rnd, world, skin) {
   return cells;
 }
 
+export function bandOf(world) {
+  let r0 = -1, r1 = -1;
+  for (let r = 0; r < ROWS; r++) if (world.tile(0, r) === VOID) { if (r0 < 0) r0 = r; r1 = r; }
+  return r0 < 0 ? null : { x: 0, y: r0 * CELL, w: W, h: (r1 - r0 + 1) * CELL };
+}
+
+function paintBand(g, world, skin) {
+  const b = bandOf(world);
+  if (!b) return;
+  g.save();
+  g.beginPath(); g.rect(b.x, b.y, b.w, b.h); g.clip();
+  g.fillStyle = mix(skin.grout[0], '#ffffff', 0.25); g.fillRect(b.x, b.y, b.w, b.h);
+  for (const y of [b.y + 4, b.y + b.h - 14]) {
+    g.save(); g.beginPath(); g.rect(b.x, y, b.w, 10); g.clip();
+    g.fillStyle = alpha(INK, 0.55); g.fillRect(b.x, y, b.w, 10);
+    g.fillStyle = '#ffd66b';
+    for (let x = b.x - 20; x < b.x + b.w + 20; x += 20) { g.beginPath(); g.moveTo(x, y + 10); g.lineTo(x + 10, y); g.lineTo(x + 20, y); g.lineTo(x + 10, y + 10); g.closePath(); g.fill(); }
+    g.restore();
+  }
+  g.fillStyle = alpha(INK, 0.16); g.fillRect(b.x, b.y, b.w, 5);
+  g.restore();
+}
+
+const HINTS = {
+  mouse: [[['W', 'A', 'S', 'D'], '移動'], [['滑鼠'], '瞄準'], [['左鍵', '空白鍵'], '射擊'], [['右鍵', 'Shift'], '地雷'], [['P'], '暫停'], [['F'], '全螢幕']],
+  touch: [[['左側拖曳'], '移動'], [['點一下'], '射擊'], [['按住'], '瞄準'], [['右下按鈕'], '地雷']],
+};
+
+export function hintImage(kind, band, vertical, px) {
+  const w = vertical ? band.h : band.w, h = vertical ? band.w : band.h, m = 10;
+  const [img, g] = layer(w, h, px);
+  const F = '"Noto Sans TC", "PingFang TC", sans-serif';
+  g.fillStyle = INK; rr(g, m, m + 4, w - m * 2, h - m * 2 - 4, 16); g.fill();
+  g.fillStyle = '#fffdf6'; g.strokeStyle = INK; g.lineWidth = 3; rr(g, m, m, w - m * 2, h - m * 2 - 4, 16); g.fill(); g.stroke();
+  const items = HINTS[kind] || HINTS.mouse;
+  const cols = vertical ? 1 : items.length > 4 ? 3 : Math.min(2, items.length), rows = Math.ceil(items.length / cols);
+  const cellW = (w - m * 2 - 16) / cols, cellH = (h - m * 2 - 12) / rows;
+  const capW = (t, fs) => { g.font = `900 ${fs}px ${F}`; return Math.max(fs * 1.55, g.measureText(t).width + fs * 0.9); };
+  const capsW = (caps, fs) => caps.reduce((s, t) => s + capW(t, fs), 0) + (caps.length - 1) * fs * (caps.length > 2 ? 0.25 : 1.1);
+  const labW = (t, fs) => { g.font = `900 ${fs * 1.1}px ${F}`; return g.measureText(t).width; };
+  const need = (it, fs) => vertical ? Math.max(capsW(it[0], fs), labW(it[1], fs)) : capsW(it[0], fs) + fs * 0.7 + labW(it[1], fs);
+  let fs = vertical ? 26 : 30;
+  while (fs > 10 && (items.some((it) => need(it, fs) > cellW - 14) || (vertical ? fs * 3.4 : fs * 1.8) > cellH)) fs -= 1;
+  const cap = (x, y, t) => {
+    const cw = capW(t, fs), ch = fs * 1.5;
+    g.fillStyle = INK; rr(g, x, y - ch / 2 + 3, cw, ch, 7); g.fill();
+    g.fillStyle = '#ffd66b'; g.strokeStyle = INK; g.lineWidth = 2.5; rr(g, x, y - ch / 2, cw, ch, 7); g.fill(); g.stroke();
+    g.fillStyle = INK; g.font = `900 ${fs}px ${F}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, x + cw / 2, y + 1);
+    return cw;
+  };
+  const row = (caps, x, y) => caps.forEach((t, i) => {
+    x += cap(x, y, t);
+    if (i < caps.length - 1) {
+      const gap = fs * (caps.length > 2 ? 0.25 : 1.1);
+      if (caps.length <= 2) { g.fillStyle = '#6b76a8'; g.font = `900 ${fs}px ${F}`; g.textAlign = 'center'; g.fillText('／', x + gap / 2, y + 1); }
+      x += gap;
+    }
+  });
+  items.forEach((it, i) => {
+    const cx = m + 8 + (i % cols + 0.5) * cellW, cy = m + 6 + (Math.floor(i / cols) + 0.5) * cellH;
+    g.textBaseline = 'middle';
+    if (vertical) {
+      row(it[0], cx - capsW(it[0], fs) / 2, cy - fs * 0.8);
+      g.fillStyle = INK; g.font = `900 ${fs * 1.1}px ${F}`; g.textAlign = 'center'; g.fillText(it[1], cx, cy + fs * 1.05);
+    } else {
+      const x0 = cx - need(it, fs) / 2;
+      row(it[0], x0, cy);
+      g.fillStyle = INK; g.font = `900 ${fs * 1.1}px ${F}`; g.textAlign = 'left'; g.fillText(it[1], x0 + capsW(it[0], fs) + fs * 0.7, cy + 1);
+    }
+  });
+  return img;
+}
+
 export function bakeGround(world, zone, zoneIndex, number, pieces, px) {
   const rnd = random(number * 101 + 5), skin = zone;
   const [img, g] = layer(W + MX * 2, H + MT + MB, px);
@@ -274,6 +347,7 @@ export function bakeGround(world, zone, zoneIndex, number, pieces, px) {
   rails(g, skin);
   markings(g, rnd, world, number, pieces, skin);
   const cells = water(g, rnd, world, skin);
+  paintBand(g, world, skin);
   soft(g, alpha(zone.shadowC, zone.shadowA), 6, () => {
     const [dx, dy] = zone.shadow;
     g.beginPath();

@@ -1,6 +1,6 @@
 import { CELL, COLS, W, H, WEAPONS, ZONES, BLAST_R } from './config.js';
 import { TankSprite, LIFT, TURRET_LIFT, layer, INK, TAU } from './sprites.js';
-import { EDGE, BH, WALL_Z, CRATE_Z, BZ, MX, MT, MB, lampSpots, bollardSpots, packWalls, crateImages, crateShadow, bakeGround, caustics, seaGradient, boatImage, buoyImage, shipImage, koiImage, sparkleImage, mineImage, bulletImage, fxTextures } from './bake.js';
+import { bandOf, hintImage, EDGE, BH, WALL_Z, CRATE_Z, BZ, MX, MT, MB, lampSpots, bollardSpots, packWalls, crateImages, crateShadow, bakeGround, caustics, seaGradient, boatImage, buoyImage, shipImage, koiImage, sparkleImage, mineImage, bulletImage, fxTextures } from './bake.js';
 import { Effects, teamColor, hexNum } from './effects.js';
 
 const P = window.Phaser;
@@ -207,12 +207,13 @@ export class Stage extends P.Scene {
     this.tankViews = new Map();
     if (this.light) { this.light.destroy(); this.light = null; }
     if (this.you) { this.you.destroy(); this.you = null; }
+    this.hintImg = null; this.hintKey = '';
     for (const pool of [this.bulletPool, this.minePool]) for (const o of pool.items) o.setTexture('dot').setVisible(false);
     const old = this.gen;
     for (const k of this.textures.getTextureKeys()) if (k.startsWith(`g${old}-`)) this.textures.remove(k);
   }
 
-  setWorld(world, { zone = 0, number = 1, region, rotate = false, keepDecals = false, cw, ch, dpr }) {
+  setWorld(world, { zone = 0, number = 1, region, rotate = false, keepDecals = false, cw, ch, dpr, hints = null }) {
     const s = fit(region, rotate), px = Math.min(3, s * dpr);
     const fresh = world !== this.world || zone !== this.zoneIndex || number !== this.number;
     const rebake = fresh || this.stale || Math.abs(px - this.px) / (this.px || 1) > 0.15;
@@ -236,6 +237,22 @@ export class Stage extends P.Scene {
       if (!(keepDecals && !fresh)) { this.decals.clear(); this.decals.render(); this.fx.clear(); }
     }
     this.place();
+    this.showHints(hints);
+  }
+
+  showHints(kind) {
+    const band = this.world && this.world.tutorial && kind ? bandOf(this.world) : null;
+    const key = band ? `g${this.gen}-hint-${kind}-${this.rotate ? 'v' : 'h'}` : '';
+    if (key === this.hintKey) return;
+    if (this.hintImg) { this.objs = this.objs.filter((o) => o !== this.hintImg); this.hintImg.destroy(); this.hintImg = null; }
+    if (this.hintKey && this.textures.exists(this.hintKey)) this.textures.remove(this.hintKey);
+    this.hintKey = key;
+    if (!band) return;
+    this.tex(key, hintImage(kind, band, this.rotate, Math.min(this.px, 2.5)));
+    this.hintImg = this.add.image(band.x + band.w / 2, band.y + band.h / 2, key)
+      .setDisplaySize(this.rotate ? band.h : band.w, this.rotate ? band.w : band.h)
+      .setRotation(this.rotate ? Math.PI / 2 : 0).setDepth(-890);
+    this.objs.push(this.hintImg);
   }
 
   build(world) {
