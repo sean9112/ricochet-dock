@@ -2,25 +2,26 @@ const MOVE = {
   KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1],
   KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
 };
-const REACH = 52;
+const REACH = 52, SLOP = 14, TAP = 0.35;
 
 export function createInput(canvas, stickEl) {
   const held = new Set();
   const mouse = { x: 0, y: 0, seen: false };
   const stick = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
-  const aimTouch = { id: null, x: 0, y: 0 };
+  let maybe = null;
+  const aims = new Map();
   const shots = [];
   const knob = stickEl.firstElementChild;
   let touchMode = matchMedia('(pointer: coarse)').matches;
   let pad = { x: 0, y: 0, ax: 0, ay: 0, fire: false, pause: false, active: false };
   const listeners = { pause: [], touch: [] };
 
-  const clear = () => { held.clear(); releaseStick(); aimTouch.id = null; };
+  const clear = () => { held.clear(); releaseStick(); aims.clear(); maybe = null; };
 
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) { if (e.metaKey) held.clear(); return; }
     if (MOVE[e.code]) { held.add(e.code); if (api.active) e.preventDefault(); }
-    if (e.code === 'Space' && api.active) { e.preventDefault(); if (!e.repeat && mouse.seen) shots.push({ sx: mouse.x, sy: mouse.y }); }
+    if (e.code === 'Space' && api.active) { e.preventDefault(); if (!e.repeat) shots.push(mouse.seen && !touchMode ? { sx: mouse.x, sy: mouse.y } : { pad: true }); }
   });
   addEventListener('keyup', (e) => { held.delete(e.code); if (e.key === 'Meta') held.clear(); });
   addEventListener('blur', clear);
@@ -42,28 +43,37 @@ export function createInput(canvas, stickEl) {
     if (!touchMode) { touchMode = true; listeners.touch.forEach((f) => f(true)); }
     if (!api.active) return;
     const left = api.rotated ? e.clientY > innerHeight * 0.55 && e.clientX < innerWidth * 0.5 : e.clientX < innerWidth * 0.42;
-    if (left && stick.id === null) {
-      stick.id = e.pointerId; stick.ox = e.clientX; stick.oy = e.clientY;
-      stickEl.style.left = `${e.clientX}px`; stickEl.style.top = `${e.clientY}px`;
-      stickEl.classList.add('on');
-      moveStick(e.clientX, e.clientY);
-    } else if (aimTouch.id === null) {
-      aimTouch.id = e.pointerId; aimTouch.x = e.clientX; aimTouch.y = e.clientY;
+    if (left && stick.id === null && !maybe) {
+      maybe = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() / 1000 };
+    } else {
+      aims.delete(e.pointerId);
+      aims.set(e.pointerId, { id: e.pointerId, x: e.clientX, y: e.clientY });
     }
     try { canvas.setPointerCapture(e.pointerId); } catch {}
   }, { passive: false });
 
   canvas.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'mouse') return;
-    if (e.pointerId === stick.id) moveStick(e.clientX, e.clientY);
-    else if (e.pointerId === aimTouch.id) { aimTouch.x = e.clientX; aimTouch.y = e.clientY; }
+    if (maybe && e.pointerId === maybe.id) {
+      if (Math.hypot(e.clientX - maybe.x, e.clientY - maybe.y) > SLOP) {
+        stick.id = maybe.id; stick.ox = maybe.x; stick.oy = maybe.y; maybe = null;
+        stickEl.style.left = `${stick.ox}px`; stickEl.style.top = `${stick.oy}px`;
+        stickEl.classList.add('on');
+        moveStick(e.clientX, e.clientY);
+      }
+    } else if (e.pointerId === stick.id) moveStick(e.clientX, e.clientY);
+    else if (aims.has(e.pointerId)) { const a = aims.get(e.pointerId); a.x = e.clientX; a.y = e.clientY; }
   });
 
   const lift = (e) => {
-    if (e.pointerId === stick.id) releaseStick();
-    else if (e.pointerId === aimTouch.id) {
-      if (e.type === 'pointerup' && api.active) shots.push({ sx: aimTouch.x, sy: aimTouch.y });
-      aimTouch.id = null;
+    if (maybe && e.pointerId === maybe.id) {
+      if (e.type === 'pointerup' && api.active && performance.now() / 1000 - maybe.t < TAP) shots.push({ sx: maybe.x, sy: maybe.y });
+      maybe = null;
+    } else if (e.pointerId === stick.id) releaseStick();
+    else if (aims.has(e.pointerId)) {
+      const a = aims.get(e.pointerId);
+      if (e.type === 'pointerup' && api.active) shots.push({ sx: a.x, sy: a.y });
+      aims.delete(e.pointerId);
     }
   };
   canvas.addEventListener('pointerup', lift);
@@ -74,7 +84,7 @@ export function createInput(canvas, stickEl) {
   function moveStick(x, y) {
     let dx = (x - stick.ox) / REACH, dy = (y - stick.oy) / REACH;
     const m = Math.hypot(dx, dy);
-    if (m > 1) { stick.ox += (dx / m) * (m - 1) * REACH; stick.oy += (dy / m) * (m - 1) * REACH; dx /= m; dy /= m; stickEl.style.left = `${stick.ox}px`; stickEl.style.top = `${stick.oy}px`; }
+    if (m > 1) { dx /= m; dy /= m; }
     knob.style.transform = `translate(${dx * REACH}px, ${dy * REACH}px)`;
     const k = m < 0.18 ? 0 : 1;
     stick.x = dx * k; stick.y = dy * k;
@@ -106,7 +116,7 @@ export function createInput(canvas, stickEl) {
     rotated: false,
     get touch() { return touchMode; },
     get mouse() { return mouse; },
-    get aimTouch() { return aimTouch.id === null ? null : aimTouch; },
+    get aimTouch() { let last = null; for (const a of aims.values()) last = a; return last; },
     get pad() { return pad; },
     on(name, fn) { listeners[name].push(fn); },
     update() { pollPad(); },

@@ -24,6 +24,8 @@ export class World {
     this.gridVersion = 0;
     this.boss = level.boss || null;
     this.demo = !!opt.demo;
+    this.friendlyFire = opt.friendlyFire !== false;
+    this.spawns = [[], []];
     let no = 0;
     level.map.forEach((row, r) => {
       for (let c = 0; c < COLS; c++) {
@@ -32,7 +34,8 @@ export class World {
         else if (ch === '~') this.grid[i] = WATER;
         else if (ch === 'x') { this.grid[i] = CRATE; this.crates.set(i, 2); }
         else if (ch === 'P') this.player = this.addTank('player', c, r, 0, !!opt.demo);
-        else if ((ch >= '1' && ch <= '8') || ch === 'B') {
+        else if (ch === 'a' || ch === 'b') this.spawns[ch === 'a' ? 0 : 1].push({ x: (c + 0.5) * CELL, y: (r + 0.5) * CELL });
+        else if ((ch >= '1' && ch <= '9') || ch === 'B') {
           const id = no++;
           if (opt.dead && opt.dead.has(id)) continue;
           const t = this.addTank(ch, c, r, 1, true);
@@ -41,10 +44,17 @@ export class World {
         }
       }
     });
+    const seated = [0, 0];
+    for (const m of opt.roster || []) {
+      const list = this.spawns[m.team], at = list[seated[m.team]++ % list.length];
+      const t = this.addTank('player', Math.floor(at.x / CELL), Math.floor(at.y / CELL), m.team, !!m.bot);
+      Object.assign(t, { owner: m.id, name: m.name, kills: 0, deaths: 0, backAt: 0 });
+      if (m.local) this.player = t;
+    }
     for (const t of this.tanks) {
       const o = this.targetOf(t);
       if (o) t.hull = t.turret = Math.atan2(o.y - t.y, o.x - t.x);
-      if (t.team === 0) t.hull = t.turret = 0;
+      if (t.team === 0 && !opt.roster) t.hull = t.turret = 0;
     }
     this.rebuild();
   }
@@ -62,6 +72,25 @@ export class World {
     t.brain = newBrain(t, this.rng);
     this.tanks.push(t);
     return t;
+  }
+
+  respawn(t) {
+    let best = null, bs = -Infinity;
+    for (const p of this.spawns[t.team]) {
+      let s = this.rng();
+      for (const o of this.tanks) {
+        if (!o.alive || o === t) continue;
+        const d = Math.hypot(o.x - p.x, o.y - p.y);
+        if (d < t.r * 2 + 2) s -= 100;
+        else if (o.team !== t.team) s += Math.min(d / CELL, 12) / 12 - (this.sees(o.x, o.y, p.x, p.y) ? 3 : 0);
+      }
+      if (s > bs) { bs = s; best = p; }
+    }
+    Object.assign(t, { x: best.x, y: best.y, vx: 0, vy: 0, alive: true, hp: t.maxHp, cool: 0.4, recoil: 0, flash: 0, input: { x: 0, y: 0 } });
+    t.brain = newBrain(t, this.rng);
+    const o = this.targetOf(t);
+    if (o) t.hull = t.turret = Math.atan2(o.y - t.y, o.x - t.x);
+    this.events.push({ e: 'spawn', x: t.x, y: t.y, team: t.team, tank: t });
   }
 
   tile(c, r) { return c < 0 || r < 0 || c >= COLS || r >= ROWS ? WALL : this.grid[r * COLS + c]; }
@@ -230,7 +259,7 @@ export class World {
     if (!t.alive) return false;
     if (!free) {
       if (t.cool > 0) return false;
-      if (t.live >= t.type.max) { if (!t.ai) { this.events.push({ e: 'empty', team: t.team }); t.cool = 0.12; } return false; }
+      if (t.live >= t.type.max) { if (!t.ai) { this.events.push({ e: 'empty', team: t.team, x: t.x + Math.cos(ang) * 22, y: t.y + Math.sin(ang) * 22 }); t.cool = 0.12; } return false; }
     }
     const w = WEAPONS[weapon], dx = Math.cos(ang), dy = Math.sin(ang), muzzle = t.type.muzzle || 22;
     const block = this.cast(t.x, t.y, dx, dy, muzzle, w.r);
@@ -307,7 +336,7 @@ export class World {
   hitTanks(b, x0, y0) {
     const sx = b.x - x0, sy = b.y - y0, L2 = sx * sx + sy * sy;
     for (const t of this.tanks) {
-      if (!t.alive || (t === b.owner && !b.bounced)) continue;
+      if (!t.alive || (t === b.owner && !b.bounced) || (!this.friendlyFire && t.team === b.team)) continue;
       let k = L2 > 0 ? ((t.x - x0) * sx + (t.y - y0) * sy) / L2 : 0;
       k = Math.max(0, Math.min(1, k));
       const px = x0 + sx * k, py = y0 + sy * k;
@@ -356,7 +385,7 @@ export class World {
     const m = { id: this.nextId++, x: t.x, y: t.y, owner: t, team: t.team, age: 0, fuse: -1, alive: true };
     this.mines.push(m);
     t.mines++;
-    this.events.push({ e: 'mine', x: m.x, y: m.y });
+    this.events.push({ e: 'mine', x: m.x, y: m.y, tank: t });
     return true;
   }
 
@@ -370,6 +399,7 @@ export class World {
   explode(x, y, R, owner) {
     this.events.push({ e: 'blast', x, y, r: R });
     for (const t of this.tanks) {
+      if (!this.friendlyFire && owner && t.team === owner.team) continue;
       if (t.alive && Math.hypot(t.x - x, t.y - y) < R + t.r * 0.4) this.damage(t, owner, t.kind === 'B' ? 2 : 1, null);
     }
     for (const b of this.bullets) if (b.alive && Math.hypot(b.x - x, b.y - y) < R) this.endBullet(b, 'pop');

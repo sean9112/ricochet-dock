@@ -8,7 +8,7 @@ const problems = [];
 LEVELS.forEach((lv, n) => {
   const tag = `第 ${n + 1} 關 ${lv.name}`, before = problems.length;
   if (lv.map.length !== ROWS) { problems.push(`${tag}: ${lv.map.length} 列`); return; }
-  lv.map.forEach((r, i) => { if (r.length !== COLS) problems.push(`${tag}: 第 ${i} 列 ${r.length} 字`); if (!/^[.#x~P1-8B]+$/.test(r)) problems.push(`${tag}: 第 ${i} 列有怪字元`); });
+  lv.map.forEach((r, i) => { if (r.length !== COLS) problems.push(`${tag}: 第 ${i} 列 ${r.length} 字`); if (!/^[.#x~P1-9B]+$/.test(r)) problems.push(`${tag}: 第 ${i} 列有怪字元`); });
   if (lv.map.join('').split('P').length !== 2) problems.push(`${tag}: 玩家數不是 1`);
   if (problems.length > before) return;
   const w = new World(lv, { rng: seeded(n + 1) }), p = w.player, reach = w.bfs(p.x, p.y).dist;

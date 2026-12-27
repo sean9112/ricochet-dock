@@ -12,6 +12,7 @@ export class Effects {
     this.scene = scene;
     this.cur = {};
     this.lights = [];
+    this.addK = 1;
     this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.em = {
       glow: this.make('glow', 'ADD', DEPTH_ADD),
@@ -21,6 +22,7 @@ export class Effects {
       flash: this.make('flash', 'ADD', DEPTH_ADD + 1),
       smoke: this.make('puff', 'NORMAL', DEPTH_NORMAL),
       chip: this.make('chip', 'NORMAL', DEPTH_NORMAL - 1, { gravityY: 560 }),
+      fire: this.make('orb', 'NORMAL', DEPTH_NORMAL + 1),
     };
   }
 
@@ -56,7 +58,7 @@ export class Effects {
         onUpdate: (p, k, t) => p.__s0 + (p.__s1 - p.__s0) * (p.__fade === 'ring' ? Math.sqrt(t) : t),
       },
       alpha: {
-        onEmit: (p) => { p.__a0 = self.v('alpha', 1); return p.__a0; },
+        onEmit: (p) => { p.__a0 = self.v('alpha', 1) * (blend === 'ADD' ? self.addK : 1); return p.__a0; },
         onUpdate: (p, k, t) => (p.__fade === 'smoke' ? Math.min(1, t * 6) * (1 - t) ** 1.2 : p.__fade === 'chip' ? Math.min(1, (1 - t) * 3) : (1 - t) ** 1.4) * p.__a0,
       },
       tint: { onEmit: () => self.v('color', 0xffffff) },
@@ -87,13 +89,21 @@ export class Effects {
 
   shake(k) {
     if (this.still) return;
-    this.scene.cameras.main.shake(80 + k * 22, Math.min(0.02, k * 0.0011), true);
+    this.quake = Math.min(7, Math.max(this.quake || 0, 0.9 + k * 0.55));
+  }
+
+  jolt(dt) {
+    const q = this.quake || 0;
+    if (q < 0.05 || !dt) return [0, 0];
+    this.quake = q * Math.exp(-dt * 13);
+    const a = Math.random() * Math.PI * 2;
+    return [Math.cos(a) * q, Math.sin(a) * q];
   }
 
   trail(b, team, dt) {
     const tc = teamColor(team), heavy = b.look === 'heavy', big = b.look !== 'shell';
     this.emit('orb', b.x, b.y - 9, 1, { life: big ? 230 : 160, size: big ? 10 : 7, grow: 0.1, alpha: 0.75, color: heavy ? 0xff7ae0 : tc.trail });
-    if (b.look === 'rocket' && R() < 0.6) this.emit('smoke', b.x - b.dx * 10, b.y - b.dy * 10, 1, { life: 520, size: 8, grow: 2.4, alpha: 0.5, color: 0xd0d0d0, speed: [0, 10], fade: 'smoke', face: false });
+    if (b.look === 'rocket' && R() < 0.6) this.emit('smoke', b.x - b.dx * 10, b.y - b.dy * 10, 1, { life: 520, size: 8, grow: 2.4, alpha: 0.5, color: 0xf0ecf8, speed: [0, 10], fade: 'smoke', face: false });
   }
 
   event(ev) {
@@ -105,7 +115,7 @@ export class Effects {
         this.emit('glow', x, y - 9, 1, { life: 60, size: big ? 32 : 22, color: 0xffffff });
         this.emit('flash', x, y - 9, 1, { life: 70, size: big ? 34 : 26, angle: a, color: tc.core, grow: 1.2 });
         this.emit('spark', x, y - 9, big ? 7 : 4, { life: [100, 220], speed: [120, 280], size: [10, 16], grow: 0.3, color: tc.trail, angle: [a - 40, a + 40], drag: 6 });
-        this.emit('smoke', x, y - 6, big ? 6 : 3, { life: [450, 800], speed: [10, 50], size: [10, 16], grow: 2.3, alpha: 0.5, color: 0xd8d8d8, angle: [a - 80, a + 80], fade: 'smoke', drag: 4, face: false });
+        this.emit('smoke', x, y - 6, big ? 6 : 3, { life: [450, 800], speed: [10, 50], size: [10, 16], grow: 2.3, alpha: 0.5, color: 0xece8f6, angle: [a - 80, a + 80], fade: 'smoke', drag: 4, face: false });
         this.light(x, y, tc.glow, big ? 120 : 80, 0.1, 0.9);
         if (ev.tank && !ev.tank.ai) this.shake(big ? 3 : 1);
         else if (big) this.shake(1.2);
@@ -121,7 +131,7 @@ export class Effects {
       }
       case 'pop': case 'blocked': {
         this.emit('spark', x, y - 9, 5, { life: [100, 220], speed: [60, 160], size: [6, 10], grow: 0.3, color: 0xffe2a8 });
-        this.emit('smoke', x, y - 6, 4, { life: [400, 700], speed: [8, 30], size: [8, 13], grow: 2, alpha: 0.5, color: 0xcfcfcf, fade: 'smoke', face: false });
+        this.emit('smoke', x, y - 6, 4, { life: [400, 700], speed: [8, 30], size: [8, 13], grow: 2, alpha: 0.5, color: 0xe8e4f4, fade: 'smoke', face: false });
         this.emit('glow', x, y - 9, 1, { life: 100, size: 26, color: tc.glow });
         break;
       }
@@ -135,12 +145,12 @@ export class Effects {
       }
       case 'crate': {
         this.emit('chip', x, y - 10, 6, { life: [600, 900], speed: [60, 160], angle: [-160, -20], size: [5, 8], color: [0xd29a5c, 0xa8703c, 0xe8b878], pick: 'color', spin: [-12, 12], fade: 'chip' });
-        this.emit('smoke', x, y, 3, { life: 500, speed: [8, 30], size: 12, grow: 2, alpha: 0.5, color: 0xe0c9a6, fade: 'smoke', face: false });
+        this.emit('smoke', x, y, 3, { life: 500, speed: [8, 30], size: 12, grow: 2, alpha: 0.5, color: 0xf6e6da, fade: 'smoke', face: false });
         break;
       }
       case 'crateBreak': {
         this.emit('chip', x, y - 10, 14, { life: [800, 1300], speed: [80, 220], angle: [-170, -10], size: [6, 11], color: [0xd29a5c, 0xa8703c, 0x8a5a2e, 0xe8b878], pick: 'color', spin: [-14, 14], fade: 'chip' });
-        this.emit('smoke', x, y, 8, { life: [700, 1100], speed: [15, 50], size: [16, 24], grow: 2, alpha: 0.6, color: 0xe3cfae, fade: 'smoke', face: false });
+        this.emit('smoke', x, y, 8, { life: [700, 1100], speed: [15, 50], size: [16, 24], grow: 2, alpha: 0.6, color: 0xf8eadf, fade: 'smoke', face: false });
         this.shake(2.5);
         break;
       }
@@ -152,9 +162,10 @@ export class Effects {
         this.shake(4);
         break;
       }
+      case 'empty': if (x !== undefined) this.emit('smoke', x, y - 6, 3, { life: 380, speed: [10, 26], size: 6, grow: 1.6, alpha: 0.55, color: 0xdcd6ee, fade: 'smoke', face: false }); break;
       case 'kill': this.explode(x, y, ev.tank, ev.big ? 1.8 : 1); break;
       case 'blast': this.explode(x, y, null, 1.4); break;
-      case 'mine': this.emit('smoke', x, y, 4, { life: 500, speed: [5, 20], size: 9, grow: 2, alpha: 0.5, color: 0xbdbdbd, fade: 'smoke', face: false }); break;
+      case 'mine': this.emit('smoke', x, y, 4, { life: 500, speed: [5, 20], size: 9, grow: 2, alpha: 0.5, color: 0xdcd6ee, fade: 'smoke', face: false }); break;
     }
   }
 
@@ -164,8 +175,9 @@ export class Effects {
     this.emit('glow', x, yy, 1, { life: 500, size: 170 * k, grow: 1.3, color: 0xff7a1a });
     this.emit('ring', x, y, 1, { life: 450, size: 16 * k, grow: 9, color: 0xfff0c0, fade: 'ring' });
     this.emit('ring', x, y, 1, { life: 700, size: 20 * k, grow: 11, color: 0xffb060, alpha: 0.5, fade: 'ring' });
+    this.emit('fire', x, yy, Math.round(9 * k), { life: [300, 600], speed: [20, 100 * k], size: [22 * k, 40 * k], grow: 1.5, alpha: 0.9, color: [0xffc48a, 0xff9fb6, 0xffe39a], pick: 'color', drag: 4 });
     this.emit('orb', x, yy, Math.round(10 * k), { life: [350, 700], speed: [20, 110 * k], size: [28 * k, 52 * k], grow: 1.6, color: [0xffd27a, 0xffb347, 0xff6a2b], pick: 'color', drag: 4 });
-    this.emit('smoke', x, yy, Math.round(12 * k), { life: [1100, 2200], speed: [10, 70 * k], size: [30 * k, 52 * k], grow: 2.2, alpha: 0.65, color: [0x3d3a40, 0x5a555a], pick: 'color', fade: 'smoke', drag: 2.5, face: false });
+    this.emit('smoke', x, yy, Math.round(12 * k), { life: [1100, 2200], speed: [10, 70 * k], size: [30 * k, 52 * k], grow: 2.2, alpha: 0.6, color: [0xa79fca, 0xc4bfe0, 0xe2d4ec], pick: 'color', fade: 'smoke', drag: 2.5, face: false });
     this.emit('spark', x, yy, Math.round(18 * k), { life: [250, 600], speed: [160, 420 * k], size: [12, 22], grow: 0.3, color: [0xffe9a8, 0xff9a3c], pick: 'color', drag: 3 });
     this.emit('chip', x, yy, Math.round(10 * k), { life: [900, 1500], speed: [100, 260 * k], angle: [-175, -5], size: [6, 11], color: [body, body, 0x2a2c36], pick: 'color', spin: [-16, 16], fade: 'chip' });
     this.light(x, y, 0xff9a3c, 300 * k, 0.45, 1.4);

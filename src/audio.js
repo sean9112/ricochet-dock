@@ -1,7 +1,7 @@
 import { createMusic } from './music.js';
 
 let ctx = null, master, sfx, musicBus, verb, noise, crush, music = null;
-let sfxOn = true, musicOn = true, muted = false, pendingSong = null;
+let sfxOn = true, musicOn = true, muted = false, pendingSong = null, pendingLayers = [], live = false;
 const R = Math.random;
 
 function build() {
@@ -29,6 +29,7 @@ function build() {
   crush.curve = curve;
   crush.connect(sfx);
   music = createMusic(ctx, musicBus);
+  music.layers(pendingLayers);
   return true;
 }
 
@@ -176,9 +177,11 @@ function brass(notes, vol) {
 const last = new Map();
 
 export const audio = {
+  prepare() { if (!ctx) try { build(); } catch { ctx = null; } },
   unlock() {
     if (!ctx && !build()) return;
     if (ctx.state === 'suspended') ctx.resume();
+    live = true;
     if (pendingSong !== null && music) { music.play(pendingSong); pendingSong = null; }
   },
   play(name, pan = 0, vol = 1, extra) {
@@ -188,8 +191,9 @@ export const audio = {
     last.set(name, now);
     SOUNDS[name](pan, vol, extra);
   },
-  song(name) { if (!music) { pendingSong = name; return; } music.play(name); },
+  song(name) { if (!music || !live) { pendingSong = name; return; } music.play(name); },
   intensity(k) { if (music) music.intensity(k); },
+  layers(kinds) { pendingLayers = kinds; if (music) music.layers(kinds); },
   stopSong(sec = 0.6) { pendingSong = null; if (music) music.stop(sec); },
   pauseSong(on) { if (music) music.pause(on); },
   get sfx() { return sfxOn; },

@@ -1,7 +1,7 @@
 import { TYPES } from './config.js';
 
 export const TAU = Math.PI * 2;
-export const INK = '#16161f';
+export const INK = '#2a3062';
 
 export function layer(w, h, px) {
   const c = document.createElement('canvas');
@@ -228,6 +228,21 @@ const MAKERS = {
       g.fillStyle = t.accent; disc(g, -1, 0, 2.4);
     },
   },
+  9: {
+    hull(g, t, phase) {
+      treads(g, 15, 11, 6.5, phase, '#3a3364');
+      body(g, () => { g.beginPath(); g.moveTo(-15, -7); g.quadraticCurveTo(-15, -10, -11, -10); g.lineTo(8, -10); g.quadraticCurveTo(17, -7, 17, 0); g.quadraticCurveTo(17, 7, 8, 10); g.lineTo(-11, 10); g.quadraticCurveTo(-15, 10, -15, 7); g.closePath(); }, t.body, t.dark);
+      g.fillStyle = 'rgba(255,255,255,.55)'; for (const y of [-6.5, 6.5]) { g.beginPath(); g.moveTo(-12, y); g.lineTo(10, y * 0.7); g.lineTo(-12, y * 0.55); g.closePath(); g.fill(); }
+      g.fillStyle = t.accent; disc(g, 12.5, -4.5, 1.2); disc(g, 12.5, 4.5, 1.2);
+    },
+    turret(g, t) {
+      barrel(g, 4, 24, 4.4, '#4a3f86');
+      body(g, () => { g.beginPath(); g.ellipse(-1.5, 0, 9, 8, 0, 0, TAU); }, t.body, t.dark);
+      const f = g.createRadialGradient(-3, -2.5, 0.5, -1.5, 0, 6);
+      f.addColorStop(0, '#ffffff'); f.addColorStop(0.5, '#e3dcff'); f.addColorStop(1, '#9d8be0');
+      g.fillStyle = f; disc(g, -1.5, 0, 5);
+    },
+  },
   B: {
     hull(g, t, phase) {
       g.save(); g.scale(1.45, 1.45);
@@ -314,88 +329,88 @@ export function drawTank(g, spr, t) {
   g.restore();
 }
 
-export const CONTAINER = ['#b5483a', '#3f7f7a', '#36577a', '#c48a2c', '#6c727a', '#6f7d4a', '#8a4f7d'];
-const LOGOS = ['碼', '港', '海', '泊', '航', '洋', '舟'];
+const SERIF = '"Noto Serif TC", "Songti TC", "PMingLiU", serif';
 
-export function drawContainer(g, w, h, z, no) {
-  const c = CONTAINER[no % CONTAINER.length], horiz = w >= h, rnd = random(no * 7 + 3);
-  const top = shade(c, 0.08), side = shade(c, -0.32);
-  g.fillStyle = INK; rr(g, -1, -z - 1, w + 2, h + 2, 3); g.fill(); rr(g, -1, h - z - 4, w + 2, z + 5, 3); g.fill();
-  g.fillStyle = side; g.fillRect(0, h - z, w, z);
-  if (horiz) {
-    for (let x = 4; x < w - 3; x += 5) { g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(x, h - z + 2, 1.6, z - 4); g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(x + 1.8, h - z + 2, 1.2, z - 4); }
-  } else {
-    g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(w / 2 - 0.6, h - z + 1, 1.2, z - 2);
-    for (const x of [w * 0.28, w * 0.72]) { g.fillStyle = '#d8d8d8'; g.fillRect(x - 0.9, h - z + 2, 1.8, z - 4); g.fillStyle = INK; g.fillRect(x - 1.8, h - z * 0.55, 3.6, 2.4); }
-  }
-  g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, h - 2, w, 2);
-  g.fillStyle = 'rgba(255,255,255,.2)'; g.fillRect(0, h - z, w, 1.2);
-  g.fillStyle = top; g.fillRect(0, -z, w, h);
-  const f = g.createLinearGradient(0, -z, w * 0.6, h - z);
-  f.addColorStop(0, 'rgba(255,255,255,.22)'); f.addColorStop(1, 'rgba(0,0,0,.08)');
-  g.fillStyle = f; g.fillRect(0, -z, w, h);
-  g.save(); g.beginPath(); g.rect(2.5, -z + 2.5, w - 5, h - 5); g.clip();
-  if (horiz) for (let x = 5; x < w - 3; x += 4.5) { g.fillStyle = 'rgba(255,255,255,.14)'; g.fillRect(x, -z, 1.4, h); g.fillStyle = 'rgba(0,0,0,.14)'; g.fillRect(x + 1.6, -z, 1.1, h); }
-  else for (let y = 5; y < h - 3; y += 4.5) { g.fillStyle = 'rgba(255,255,255,.14)'; g.fillRect(0, -z + y, w, 1.4); g.fillStyle = 'rgba(0,0,0,.14)'; g.fillRect(0, -z + y + 1.6, w, 1.1); }
-  for (let i = 0; i < 3; i++) {
-    const x = rnd() * w, y = -z + rnd() * h, r = 3 + rnd() * 7;
-    const q = g.createRadialGradient(x, y, 0, x, y, r);
-    q.addColorStop(0, 'rgba(110,60,30,.32)'); q.addColorStop(1, 'rgba(110,60,30,0)');
-    g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2);
-  }
+export function drawContainer(g, w, h, z, no, skin) {
+  const c = skin.boxes[no % skin.boxes.length], horiz = w >= h;
+  const top = shade(c, 0.18), side = mix(c, '#5f6bb0', 0.32), edge = mix(c, '#4a5398', 0.5);
+  g.fillStyle = alpha(INK, 0.85); rr(g, -1, -z - 1, w + 2, h + z + 2, 5); g.fill();
+  g.fillStyle = side; rr(g, 0, h - z - 4, w, z + 4, [0, 0, 4, 4]); g.fill();
+  g.save(); g.beginPath(); g.rect(0, h - z, w, z); g.clip();
+  if (horiz) for (let x = 5; x < w - 3; x += 5) { g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(x, h - z + 2, 1.6, z - 4); g.fillStyle = alpha(INK, 0.14); g.fillRect(x + 1.8, h - z + 2, 1.1, z - 4); }
+  else for (const x of [w * 0.3, w * 0.7]) { g.fillStyle = 'rgba(255,255,255,.7)'; g.fillRect(x - 0.9, h - z + 2, 1.8, z - 4); }
+  g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(0, h - z, w, 1.2);
   g.restore();
-  g.strokeStyle = shade(c, -0.45); g.lineWidth = 1.6; g.strokeRect(1.3, -z + 1.3, w - 2.6, h - 2.6);
-  g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 0.8; g.strokeRect(2.6, -z + 2.6, w - 5.2, h - 5.2);
-  g.fillStyle = INK; for (const [x, y] of [[0.5, -z + 0.5], [w - 4.5, -z + 0.5], [0.5, h - z - 4.5], [w - 4.5, h - z - 4.5]]) g.fillRect(x, y, 4, 4);
+  const f = g.createLinearGradient(0, -z, w * 0.5, h - z);
+  f.addColorStop(0, shade(c, 0.45)); f.addColorStop(1, top);
+  g.fillStyle = f; rr(g, 0, -z, w, h, 4); g.fill();
+  g.save(); rr(g, 2.5, -z + 2.5, w - 5, h - 5, 3); g.clip();
+  if (horiz) for (let x = 6; x < w - 3; x += 5) { g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(x, -z, 1.3, h); g.fillStyle = alpha(INK, 0.07); g.fillRect(x + 1.5, -z, 1, h); }
+  else for (let y = 6; y < h - 3; y += 5) { g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(0, -z + y, w, 1.3); g.fillStyle = alpha(INK, 0.07); g.fillRect(0, -z + y + 1.5, w, 1); }
+  g.restore();
+  g.strokeStyle = edge; g.globalAlpha = 0.55; g.lineWidth = 1.2; g.beginPath(); g.roundRect(1.4, -z + 1.4, w - 2.8, h - 2.8, 3.5); g.stroke(); g.globalAlpha = 1;
+  g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 1; g.beginPath(); g.moveTo(3, h - z - 6); g.lineTo(3, -z + 5); g.quadraticCurveTo(3, -z + 3, 5, -z + 3); g.lineTo(w - 5, -z + 3); g.stroke();
+  g.fillStyle = alpha(edge, 0.8);
+  for (const [x, y] of [[1.5, -z + 1.5], [w - 5.5, -z + 1.5], [1.5, h - z - 5.5], [w - 5.5, h - z - 5.5]]) { rr(g, x, y, 4, 4, 1); g.fill(); }
+  for (const x of [1.5, w - 5.5]) { rr(g, x, h - 5, 4, 4, 1); g.fill(); }
+  if (Math.max(w, h) < 80) {
+    g.strokeStyle = alpha(edge, 0.7); g.lineWidth = 1.4;
+    for (const k of [0.38, 0.62]) { g.beginPath(); g.moveTo(w * k, h - z + 2); g.lineTo(w * k, h - 2); g.stroke(); }
+    g.fillStyle = alpha(edge, 0.7); for (const k of [0.38, 0.62]) { rr(g, w * k - 1.6, h - z * 0.55, 3.2, 3, 1); g.fill(); }
+  }
   if (Math.max(w, h) >= 80) {
-    const cx = w / 2, cy = -z + h / 2;
-    g.fillStyle = 'rgba(255,255,255,.85)';
-    g.font = `900 ${Math.min(w, h) * 0.5}px "Noto Sans TC", sans-serif`;
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.save(); g.translate(cx, cy); if (!horiz) g.rotate(Math.PI / 2);
-    g.globalAlpha = 0.5; g.fillText(LOGOS[no % LOGOS.length], 0, 1);
-    g.restore();
+    const cx = w / 2, cy = -z + h / 2, r = Math.min(w, h) * 0.3;
+    g.fillStyle = 'rgba(255,255,255,.9)'; disc(g, cx, cy, r + 1.5);
+    g.strokeStyle = edge; g.lineWidth = 1.4; g.beginPath(); g.arc(cx, cy, r - 1, 0, TAU); g.stroke();
+    g.fillStyle = edge; g.font = `900 ${r * 1.15}px ${SERIF}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(skin.marks[no % skin.marks.length], cx, cy + r * 0.06);
   }
 }
 
-export function drawBlock(g, s, z) {
-  g.fillStyle = INK; rr(g, 1, -z + 1, s - 2, s - 2, 4); g.fill(); rr(g, 1, s - z - 4, s - 2, z + 4, 4); g.fill();
-  g.fillStyle = '#8f8a80'; g.fillRect(2.5, s - z, s - 5, z - 1.5);
-  g.save(); g.beginPath(); g.rect(2.5, s - z, s - 5, z - 1.5); g.clip();
-  g.fillStyle = '#f2c230';
-  for (let x = -z; x < s; x += 9) { poly(g, [[x, s], [x + 4.5, s], [x + 4.5 + z, s - z], [x + z, s - z]]); g.fill(); }
-  g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, s - 3, s, 3);
-  g.restore();
-  g.fillStyle = '#c9c4b8'; rr(g, 2.5, -z + 2.5, s - 5, s - 5, 3); g.fill();
-  const f = g.createLinearGradient(0, -z, s, s - z);
-  f.addColorStop(0, 'rgba(255,255,255,.35)'); f.addColorStop(1, 'rgba(0,0,0,.1)');
-  g.fillStyle = f; rr(g, 2.5, -z + 2.5, s - 5, s - 5, 3); g.fill();
-  g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = 1; g.strokeRect(7, -z + 7, s - 14, s - 14);
-  g.fillStyle = 'rgba(0,0,0,.25)'; for (const [x, y] of [[9, 9], [s - 9, 9], [9, s - 9], [s - 9, s - 9]]) disc(g, x, -z + y, 1.3);
+export function drawBlock(g, s, z, skin, no) {
+  if (no % 3 !== 2) return drawContainer(g, s, s, z, no, skin);
+  const c = skin.boxes[(no + 3) % skin.boxes.length], side = mix(c, '#5f6bb0', 0.34), rim = shade(c, 0.5), [lite, mid, deep] = skin.wood;
+  g.fillStyle = alpha(INK, 0.85); rr(g, 0.5, -z + 2, s - 1, s + z - 2.5, 5); g.fill();
+  g.fillStyle = mix(deep, '#5f6bb0', 0.2); rr(g, 1.6, s - 8, s - 3.2, 6.6, [0, 0, 4, 4]); g.fill();
+  g.fillStyle = mid; rr(g, 1.6, -z + 3, s - 3.2, s - 3, 4); g.fill();
+  for (let x = 6; x < s - 3; x += 7) { g.fillStyle = alpha(deep, 0.5); g.fillRect(x, -z + 4, 1, s - 5); }
+  g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(3, -z + 4, s - 6, 1);
+  const r = s * 0.205, h = z - 4;
+  for (const [u, v] of [[0.3, 0.3], [0.7, 0.3], [0.3, 0.72], [0.7, 0.72]]) {
+    const x = s * u, y = s * v - z + 3;
+    g.fillStyle = alpha(INK, 0.85); rr(g, x - r - 1.2, y - 1.2, r * 2 + 2.4, h + r + 2.4, r + 1); g.fill();
+    g.fillStyle = side; rr(g, x - r, y, r * 2, h + r * 0.9, [0, 0, r, r]); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(x - r, y + h * 0.35, r * 2, 1.2); g.fillRect(x - r, y + h * 0.75, r * 2, 1.2);
+    g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x - r * 0.65, y + 2, 1.4, h);
+    g.fillStyle = rim; disc(g, x, y, r);
+    g.fillStyle = shade(c, 0.2); disc(g, x, y, r * 0.78);
+    g.fillStyle = alpha('#ffffff', 0.85); disc(g, x + r * 0.35, y - r * 0.3, r * 0.17);
+    g.strokeStyle = alpha(INK, 0.25); g.lineWidth = 0.8; g.beginPath(); g.arc(x, y, r * 0.78, 0, TAU); g.stroke();
+  }
+  g.strokeStyle = skin.rope; g.lineWidth = 1.8; g.globalAlpha = 0.95;
+  g.beginPath(); g.roundRect(s * 0.3 - r - 1, s * 0.3 - z + 3 + h * 0.55 - r, s * 0.4 + r * 2 + 2, s * 0.42 + r * 2, r); g.stroke();
+  g.globalAlpha = 1;
 }
 
-export function drawCrate(g, s, z, hurt) {
-  const m = 3, w = s - m * 2;
+export function drawCrate(g, s, z, hurt, skin) {
+  const m = 3, w = s - m * 2, [lite, mid, deep] = skin.wood;
   g.save(); g.translate(m, m);
-  g.fillStyle = INK; rr(g, -1, -z - 1, w + 2, w + 2, 2.5); g.fill(); rr(g, -1, w - z - 3, w + 2, z + 4, 2.5); g.fill();
-  g.fillStyle = '#8a5a2e'; g.fillRect(0, w - z, w, z);
-  for (let y = w - z + 4; y < w; y += 5) { g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, y, w, 1); }
-  g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(0, w - 2, w, 2);
-  g.fillStyle = '#d29a5c'; g.fillRect(0, -z, w, w);
-  for (let x = 0; x < w; x += w / 4) { g.fillStyle = 'rgba(90,50,20,.35)'; g.fillRect(x, -z, 1, w); g.fillStyle = 'rgba(255,230,190,.25)'; g.fillRect(x + 1, -z, 1, w); }
-  g.strokeStyle = '#a8703c'; g.lineWidth = 4; g.strokeRect(2, -z + 2, w - 4, w - 4);
-  g.strokeStyle = '#e8b878'; g.lineWidth = 1; g.strokeRect(1, -z + 1, w - 2, w - 2);
-  g.lineCap = 'square'; g.strokeStyle = '#a8703c'; g.lineWidth = 4;
-  g.beginPath(); g.moveTo(4, -z + 4); g.lineTo(w - 4, w - z - 4); g.stroke();
-  g.strokeStyle = 'rgba(255,230,190,.35)'; g.lineWidth = 1;
-  g.beginPath(); g.moveTo(4, -z + 2.5); g.lineTo(w - 2.5, w - z - 4); g.stroke();
-  g.fillStyle = '#5a5a5a'; for (const [x, y] of [[3, 3], [w - 3, 3], [3, w - 3], [w - 3, w - 3]]) disc(g, x, -z + y, 1.1);
+  g.fillStyle = alpha(INK, 0.85); rr(g, -1, -z - 1, w + 2, w + z + 2, 3.5); g.fill();
+  g.fillStyle = mix(deep, '#5f6bb0', 0.25); rr(g, 0, w - z - 3, w, z + 3, [0, 0, 3, 3]); g.fill();
+  for (let y = w - z + 4; y < w; y += 5) { g.fillStyle = 'rgba(255,255,255,.2)'; g.fillRect(0, y, w, 1); }
+  const f = g.createLinearGradient(0, -z, w, w - z);
+  f.addColorStop(0, lite); f.addColorStop(1, mid);
+  g.fillStyle = f; rr(g, 0, -z, w, w, 3); g.fill();
+  for (let x = w / 4; x < w - 1; x += w / 4) { g.fillStyle = alpha(deep, 0.45); g.fillRect(x, -z + 1, 1, w - 2); }
+  g.strokeStyle = deep; g.lineWidth = 3; g.beginPath(); g.roundRect(2, -z + 2, w - 4, w - 4, 2); g.stroke();
+  g.lineCap = 'round'; g.beginPath(); g.moveTo(4.5, -z + 4.5); g.lineTo(w - 4.5, w - z - 4.5); g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 1; g.beginPath(); g.moveTo(1.5, w - z - 4); g.lineTo(1.5, -z + 3); g.quadraticCurveTo(1.5, -z + 1.5, 3, -z + 1.5); g.lineTo(w - 3, -z + 1.5); g.stroke();
   if (hurt) {
-    g.strokeStyle = INK; g.lineWidth = 1.4; g.lineJoin = 'round';
+    g.strokeStyle = INK; g.lineWidth = 1.2; g.lineJoin = 'round'; g.globalAlpha = 0.7;
     for (const l of [[[w * 0.3, 0], [w * 0.42, w * 0.3], [w * 0.34, w * 0.5], [w * 0.5, w * 0.75]], [[w, w * 0.35], [w * 0.7, w * 0.45], [w * 0.62, w * 0.7]], [[0, w * 0.7], [w * 0.2, w * 0.62]]]) {
       g.beginPath(); l.forEach(([x, y], i) => (i ? g.lineTo(x, y - z) : g.moveTo(x, y - z))); g.stroke();
     }
-    g.fillStyle = 'rgba(40,20,10,.35)'; poly(g, [[w * 0.36, w * 0.28 - z], [w * 0.5, w * 0.42 - z], [w * 0.4, w * 0.5 - z]]); g.fill();
+    g.globalAlpha = 1;
   }
   g.restore();
 }
