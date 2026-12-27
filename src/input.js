@@ -151,7 +151,6 @@ export function createInput(canvas, stickEl) {
 
   const api = {
     active: false,
-    rotated: false,
     ctrl: 'tap',
     get aimStick() { return rs.id !== null && Math.hypot(rs.x, rs.y) > 0.3 ? { x: rs.x, y: rs.y } : null; },
     get touch() { return touchMode; },

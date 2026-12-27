@@ -288,21 +288,21 @@ const HINTS = {
 };
 export const HINT_TEXT = [...new Set(JSON.stringify(HINTS).replace(/[\x00-\x7f]/g, ''))].join('') + '／WASDPF';
 
-export function hintImage(kind, band, vertical, px) {
-  const w = vertical ? band.h : band.w, h = vertical ? band.w : band.h, m = 10;
+export function hintImage(kind, band, px) {
+  const { w, h } = band, m = 10;
   const [img, g] = layer(w, h, px);
   const F = '"Noto Sans TC", "PingFang TC", sans-serif';
   g.fillStyle = INK; rr(g, m, m + 4, w - m * 2, h - m * 2 - 4, 16); g.fill();
   g.fillStyle = '#fffdf6'; g.strokeStyle = INK; g.lineWidth = 3; rr(g, m, m, w - m * 2, h - m * 2 - 4, 16); g.fill(); g.stroke();
   const items = HINTS[kind] || HINTS.mouse;
-  const cols = vertical ? 1 : items.length > 4 ? 3 : Math.min(2, items.length), rows = Math.ceil(items.length / cols);
+  const cols = items.length > 4 ? 3 : Math.min(2, items.length), rows = Math.ceil(items.length / cols);
   const cellW = (w - m * 2 - 16) / cols, cellH = (h - m * 2 - 12) / rows;
   const capW = (t, fs) => { g.font = `900 ${fs}px ${F}`; return Math.max(fs * 1.55, g.measureText(t).width + fs * 0.9); };
   const capsW = (caps, fs) => caps.reduce((s, t) => s + capW(t, fs), 0) + (caps.length - 1) * fs * (caps.length > 2 ? 0.25 : 1.1);
   const labW = (t, fs) => { g.font = `900 ${fs * 1.1}px ${F}`; return g.measureText(t).width; };
-  const need = (it, fs) => vertical ? Math.max(capsW(it[0], fs), labW(it[1], fs)) : capsW(it[0], fs) + fs * 0.7 + labW(it[1], fs);
-  let fs = vertical ? 26 : 30;
-  while (fs > 10 && (items.some((it) => need(it, fs) > cellW - 14) || (vertical ? fs * 3.4 : fs * 1.8) > cellH)) fs -= 1;
+  const need = (it, fs) => capsW(it[0], fs) + fs * 0.7 + labW(it[1], fs);
+  let fs = 30;
+  while (fs > 10 && (items.some((it) => need(it, fs) > cellW - 14) || fs * 1.8 > cellH)) fs -= 1;
   const cap = (x, y, t) => {
     const cw = capW(t, fs), ch = fs * 1.5;
     g.fillStyle = INK; rr(g, x, y - ch / 2 + 3, cw, ch, 7); g.fill();
@@ -321,14 +321,9 @@ export function hintImage(kind, band, vertical, px) {
   items.forEach((it, i) => {
     const cx = m + 8 + (i % cols + 0.5) * cellW, cy = m + 6 + (Math.floor(i / cols) + 0.5) * cellH;
     g.textBaseline = 'middle';
-    if (vertical) {
-      row(it[0], cx - capsW(it[0], fs) / 2, cy - fs * 0.8);
-      g.fillStyle = INK; g.font = `900 ${fs * 1.1}px ${F}`; g.textAlign = 'center'; g.fillText(it[1], cx, cy + fs * 1.05);
-    } else {
-      const x0 = cx - need(it, fs) / 2;
-      row(it[0], x0, cy);
-      g.fillStyle = INK; g.font = `900 ${fs * 1.1}px ${F}`; g.textAlign = 'left'; g.fillText(it[1], x0 + capsW(it[0], fs) + fs * 0.7, cy + 1);
-    }
+    const x0 = cx - need(it, fs) / 2;
+    row(it[0], x0, cy);
+    g.fillStyle = INK; g.font = `900 ${fs * 1.1}px ${F}`; g.textAlign = 'left'; g.fillText(it[1], x0 + capsW(it[0], fs) + fs * 0.7, cy + 1);
   });
   return img;
 }

@@ -1,7 +1,7 @@
 import { TYPES, ORDER, STEP, START_LIVES, BONUS_EVERY, SPEED, W, H } from './config.js';
 import { LEVELS, ZONE_OF, ZONE_RANGE } from './levels.js';
 import { World } from './world.js';
-import { Stage, fit } from './stage.js';
+import { Stage } from './stage.js';
 import { HINT_TEXT } from './bake.js';
 import { createInput } from './input.js';
 import { audio } from './audio.js';
@@ -42,7 +42,8 @@ function region(cw, ch) {
     const col = 92;
     return { x: col + i.l, y: 6 + i.t, w: cw - col * 2 - i.l - i.r, h: ch - 12 - i.t - i.b };
   }
-  const top = (cw < 640 ? 54 : 60) + i.t, side = 8;
+  const bars = [...document.querySelectorAll('#hud .pill, #hud button')].map((el) => el.getBoundingClientRect()).filter((r) => r.height > 0);
+  const top = Math.max(i.t + 40, ...bars.map((r) => r.bottom)) + 6, side = 8;
   return { x: side + i.l, y: top, w: cw - side * 2 - i.l - i.r, h: ch - top - 10 - i.b };
 }
 function resize() {
@@ -60,22 +61,16 @@ function layout(keep) {
   body.classList.toggle('side', sideHud(cw, ch));
   const opt = { cw, ch, dpr, keepDecals: keep };
   if (mode === 'net' && multi.world) {
-    const r = region(cw, ch), rot = fit(r, true) > fit(r, false) * 1.12;
-    input.rotated = rot;
-    view.setWorld(multi.world, { ...opt, zone: multi.zone, number: multi.number, region: r, rotate: rot, labels: true });
+    view.setWorld(multi.world, { ...opt, zone: multi.zone, number: multi.number, region: region(cw, ch), labels: true });
     return;
   }
   const w = mode === 'title' || mode === 'lobby' || !world ? demo && demo.world : world;
   if (!w) return;
   if (mode === 'title' || mode === 'lobby' || !world) {
-    const r = { x: 0, y: 0, w: cw, h: ch }, rot = fit(r, true) > fit(r, false) * 1.1;
-    view.setWorld(w, { ...opt, zone: demo.zone, number: demo.n + 1, region: r, rotate: rot });
-    input.rotated = rot;
+    view.setWorld(w, { ...opt, zone: demo.zone, number: demo.n + 1, region: { x: 0, y: 0, w: cw, h: ch } });
     return;
   }
-  const r = region(cw, ch), rot = fit(r, true) > fit(r, false) * 1.12;
-  input.rotated = rot;
-  view.setWorld(world, { ...opt, zone: ZONE_OF(run.level), number: run.level + 1, region: r, rotate: rot, hints: input.touch ? (save.ctrl === 'tap' ? 'touch' : save.ctrl) : 'mouse' });
+  view.setWorld(world, { ...opt, zone: ZONE_OF(run.level), number: run.level + 1, region: region(cw, ch), hints: input.touch ? (save.ctrl === 'tap' ? 'touch' : save.ctrl) : 'mouse' });
 }
 
 function setMode(m) {
@@ -326,16 +321,12 @@ function events(w, quiet) {
 
 function aimPoint(p) {
   if (input.pad.active && Math.hypot(input.pad.ax, input.pad.ay) > 0.3) {
-    let ax = input.pad.ax, ay = input.pad.ay;
-    if (input.rotated) [ax, ay] = [-ay, ax];
-    const a = Math.atan2(ay, ax);
+    const a = Math.atan2(input.pad.ay, input.pad.ax);
     return { x: p.x + Math.cos(a) * 160, y: p.y + Math.sin(a) * 160, pad: true };
   }
   const st = input.aimStick;
   if (st) {
-    let ax = st.x, ay = st.y;
-    if (input.rotated) [ax, ay] = [-ay, ax];
-    const a = Math.atan2(ay, ax);
+    const a = Math.atan2(st.y, st.x);
     return { x: p.x + Math.cos(a) * 160, y: p.y + Math.sin(a) * 160, pad: true };
   }
   if (input.touch && (input.ctrl === 'tri' || input.ctrl === 'twin')) return { x: p.x + Math.cos(p.turret) * 160, y: p.y + Math.sin(p.turret) * 160, pad: true };
@@ -348,8 +339,7 @@ function aimPoint(p) {
 
 function tick(dt) {
   const p = world.player;
-  let [x, y] = input.axis();
-  if (input.rotated) [x, y] = [-y, x];
+  const [x, y] = input.axis();
   const live = phase === 'fight' && p.alive;
   p.input.x = live ? x : 0;
   p.input.y = live ? y : 0;
@@ -364,7 +354,7 @@ function tick(dt) {
   if (queued.length && p.cool <= 0) {
     const { s } = queued.shift();
     let ang = p.turret;
-    if (s.dir) { let [ax, ay] = s.dir; if (input.rotated) [ax, ay] = [-ay, ax]; ang = Math.atan2(ay, ax); }
+    if (s.dir) { const [ax, ay] = s.dir; ang = Math.atan2(ay, ax); }
     else if (!s.pad) { const a = view.toWorld(s.sx, s.sy); ang = Math.atan2(a.y - p.y, a.x - p.x); }
     p.turret = ang;
     world.fire(p, ang);
@@ -440,6 +430,9 @@ function frame(real) {
 }
 
 function pause() { if (mode === 'play') setMode('pause'); else if (mode === 'pause') setMode('play'); }
+const tall = matchMedia('(pointer: coarse) and (orientation: portrait) and (max-width: 599px)');
+const onTurn = () => { if (tall.matches && mode === 'play') setMode('pause'); };
+tall.addEventListener('change', onTurn);
 addEventListener('keydown', (e) => {
   audio.unlock();
   if (e.repeat) return;

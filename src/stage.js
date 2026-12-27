@@ -8,10 +8,7 @@ const DECAL_K = 2, LIGHT_K = 0.5;
 const TINT = [0x47e0ff, 0xff3b3b, 0x4dff8f], LIGHT = [0x9fe8ff, 0xff8a6a, 0xa8ffc4], LABEL = ['#bfefff', '#ffc2c2', '#c6ffd8'];
 const MID_Y = (H + MB - MT) / 2;
 
-export const fit = (region, rotate) => {
-  const bw = W + MX * 2, bh = H + MT + MB;
-  return rotate ? Math.min(region.w / bh, region.h / bw) : Math.min(region.w / bw, region.h / bh);
-};
+export const fit = (region) => Math.min(region.w / (W + MX * 2), region.h / (H + MT + MB));
 
 class Pool {
   constructor(scene, key, blend, depth) { Object.assign(this, { scene, key, blend, depth, items: [], n: 0 }); }
@@ -212,12 +209,12 @@ export class Stage extends P.Scene {
     for (const k of this.textures.getTextureKeys()) if (k.startsWith(`g${old}-`)) this.textures.remove(k);
   }
 
-  setWorld(world, { zone = 0, number = 1, region, rotate = false, keepDecals = false, cw, ch, dpr, hints = null, labels = false }) {
-    const s = fit(region, rotate), px = Math.min(3, s * dpr);
+  setWorld(world, { zone = 0, number = 1, region, keepDecals = false, cw, ch, dpr, hints = null, labels = false }) {
+    const s = fit(region), px = Math.min(3, s * dpr);
     const fresh = world !== this.world || zone !== this.zoneIndex || number !== this.number;
     const rebake = fresh || this.stale || Math.abs(px - this.px) / (this.px || 1) > 0.15;
     this.stale = false;
-    Object.assign(this, { s, dpr, cw, ch, rotate, region, labels });
+    Object.assign(this, { s, dpr, cw, ch, region, labels });
     if (rebake) {
       this.clearWorld();
       this.gen++;
@@ -241,16 +238,14 @@ export class Stage extends P.Scene {
 
   showHints(kind) {
     const band = this.world && this.world.tutorial && kind ? bandOf(this.world) : null;
-    const key = band ? `g${this.gen}-hint-${kind}-${this.rotate ? 'v' : 'h'}` : '';
+    const key = band ? `g${this.gen}-hint-${kind}` : '';
     if (key === this.hintKey) return;
     if (this.hintImg) { this.objs = this.objs.filter((o) => o !== this.hintImg); this.hintImg.destroy(); this.hintImg = null; }
     if (this.hintKey && this.textures.exists(this.hintKey)) this.textures.remove(this.hintKey);
     this.hintKey = key;
     if (!band) return;
-    this.tex(key, hintImage(kind, band, this.rotate, Math.min(this.px, 2.5)));
-    this.hintImg = this.add.image(band.x + band.w / 2, band.y + band.h / 2, key)
-      .setDisplaySize(this.rotate ? band.h : band.w, this.rotate ? band.w : band.h)
-      .setRotation(this.rotate ? Math.PI / 2 : 0).setDepth(-890);
+    this.tex(key, hintImage(kind, band, Math.min(this.px, 2.5)));
+    this.hintImg = this.add.image(band.x + band.w / 2, band.y + band.h / 2, key).setDisplaySize(band.w, band.h).setDepth(-890);
     this.objs.push(this.hintImg);
   }
 
@@ -317,14 +312,13 @@ export class Stage extends P.Scene {
   }
 
   place() {
-    const cam = this.cameras.main, { s, dpr, cw, ch, rotate, region } = this;
+    const cam = this.cameras.main, { s, dpr, cw, ch, region } = this;
     cam.setZoom(s * dpr);
-    cam.setRotation(rotate ? -Math.PI / 2 : 0);
     const ox = region.x + region.w / 2 - cw / 2, oy = region.y + region.h / 2 - ch / 2;
-    const cx = rotate ? W / 2 + oy / s : W / 2 - ox / s, cy = rotate ? MID_Y - ox / s : MID_Y - oy / s;
+    const cx = W / 2 - ox / s, cy = MID_Y - oy / s;
     cam.centerOn(cx, cy);
     this.camAt = [cx, cy];
-    const vw = (rotate ? ch : cw) / s + 160, vh = (rotate ? cw : ch) / s + 160;
+    const vw = cw / s + 160, vh = ch / s + 160;
     this.view = { x: cx - vw / 2, y: cy - vh / 2, w: vw, h: vh };
     this.sea.setPosition(cx, cy).setDisplaySize(vw, vh);
     this.waves.setPosition(cx, cy).setSize(vw, vh);
@@ -410,7 +404,7 @@ export class Stage extends P.Scene {
       for (const m of v.tMasks) m.setRotation(t.turret);
       v.turret.setRotation(t.turret);
       v.shadow.setPosition(t.x + sx * 0.45, t.y + sy * 0.45).setRotation(t.hull).setAlpha(z.shadowA * 0.9 * vis).setVisible(vis > 0.01);
-      if (v.label) { if (v.away !== !!t.away) { v.away = !!t.away; v.label.setText(t.away ? `${t.name}（電腦）` : t.name); } if (this.rotate) v.label.setPosition(t.x + 24, t.y).setRotation(Math.PI / 2); else v.label.setPosition(t.x, t.y - 24).setRotation(0); v.label.setVisible(vis > 0.01); }
+      if (v.label) { if (v.away !== !!t.away) { v.away = !!t.away; v.label.setText(t.away ? `${t.name}（電腦）` : t.name); } v.label.setPosition(t.x, t.y - 24); v.label.setVisible(vis > 0.01); }
     }
     for (const t of w.tanks) if (!this.tankViews.has(t)) this.tankView(t);
 
@@ -472,8 +466,7 @@ export class Stage extends P.Scene {
     if (showYou) {
       if (!this.you) this.you = this.add.image(0, 0, g + 'you').setOrigin(0.5, 37 / 40).setDepth(3100).setScale(1 / this.px);
       const lift = 34 - Math.sin(now * 6) * 3;
-      if (this.rotate) this.you.setPosition(p.x + lift, p.y).setRotation(Math.PI / 2).setVisible(true);
-      else this.you.setPosition(p.x, p.y - lift).setRotation(0).setVisible(true);
+      this.you.setPosition(p.x, p.y - lift).setVisible(true);
     } else if (this.you) this.you.setVisible(false);
 
     if (this.dirty) { this.decals.render(); this.dirty = false; }

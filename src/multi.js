@@ -384,7 +384,7 @@ export function createMulti(ctx) {
     li.innerHTML = html;
     const f = $('feed');
     f.append(li);
-    while (f.children.length > 4) f.firstChild.remove();
+    while (f.children.length > 3) f.firstChild.remove();
     setTimeout(() => li.remove(), 5000);
   }
 
@@ -431,8 +431,7 @@ export function createMulti(ctx) {
     const view = ctx.view, input = ctx.input, w = client.world, p = w && w.player, playing = ctx.mode === 'net' && w;
     let aim = null;
     if (playing) {
-      let [x, y] = input.axis();
-      if (input.rotated) [x, y] = [-y, x];
+      const [x, y] = input.axis();
       client.steer(x, y);
       if (p && p.alive) { aim = ctx.aimPoint(p); if (aim) client.aim(Math.atan2(aim.y - p.y, aim.x - p.x)); }
       const t = now();
@@ -443,7 +442,7 @@ export function createMulti(ctx) {
       if (queued.length && p && p.cool <= 0) {
         const { s } = queued.shift();
         let ang = p.turret;
-        if (s.dir) { let [ax, ay] = s.dir; if (input.rotated) [ax, ay] = [-ay, ax]; ang = Math.atan2(ay, ax); }
+        if (s.dir) { const [ax, ay] = s.dir; ang = Math.atan2(ay, ax); }
         else if (!s.pad) { const a = view.toWorld(s.sx, s.sy); ang = Math.atan2(a.y - p.y, a.x - p.x); }
         client.fire(ang);
       }
