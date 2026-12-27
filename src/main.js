@@ -541,7 +541,7 @@ audio.prepare();
 const FONT_TEXT = '跳彈碼頭你0123456789桃空若霞雪晴夕楓暮橙紫星月夜螢河雲';
 let fontsReady = false;
 const fontWait = document.fonts
-  ? Promise.all(['900 40px "Noto Sans TC"', '900 40px "Noto Serif TC"'].map((f) => document.fonts.load(f, FONT_TEXT))).then(() => { fontsReady = true; }, () => {})
+  ? Promise.all(['900 40px "Noto Sans TC"'].map((f) => document.fonts.load(f, FONT_TEXT))).then(() => { fontsReady = true; }, () => {})
   : Promise.resolve();
 Promise.race([fontWait, new Promise((r) => setTimeout(r, 600))]).then(() => {
   const { cw, ch } = size();

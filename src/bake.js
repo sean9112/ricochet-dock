@@ -124,27 +124,16 @@ function rails(g, skin) {
   }
 }
 
-function stencil(g, text, x, y, size, col, a = 0.8) {
-  g.save(); g.globalAlpha = a; g.fillStyle = col;
-  g.font = `900 ${size}px "Noto Sans TC", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(text, x, y); g.restore();
-}
-
 function markings(g, rnd, world, number, pieces, skin) {
   const paint = skin.paint;
   g.save();
   g.strokeStyle = alpha(paint, 0.75); g.lineWidth = 2.5; g.lineCap = 'round';
-  let bay = 0;
   for (const k of pieces) {
     if (Math.max(k.w, k.h) < CELL * 2) continue;
     const x0 = k.x - 4, y0 = k.y - 4, x1 = k.x + k.w + 4, y1 = k.y + k.h + 4, L = 9;
     g.beginPath();
     for (const [x, y, sx, sy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) { g.moveTo(x + sx * L, y); g.lineTo(x, y); g.lineTo(x, y + sy * L); }
     g.stroke();
-    const code = `${'ABCDEF'[(number + bay) % 6]}-${String(((number * 7 + bay * 3) % 40) + 1).padStart(2, '0')}`;
-    bay++;
-    const below = k.y + k.h + 13 < H - 24, tx = k.x + Math.min(22, k.w / 2), ty = below ? k.y + k.h + 13 : k.y - 13;
-    if (k.w >= k.h && ty > 26) stencil(g, code, tx, ty, 9, paint, 0.9);
   }
   g.restore();
   g.save();
@@ -153,8 +142,6 @@ function markings(g, rnd, world, number, pieces, skin) {
   g.beginPath(); g.arc(W / 2, H / 2, 92, 0, TAU); g.stroke();
   g.lineWidth = 1.5; g.setLineDash([6, 6]); g.beginPath(); g.arc(W / 2, H / 2, 80, 0, TAU); g.stroke(); g.setLineDash([]);
   g.globalAlpha = 1;
-  stencil(g, String(number).padStart(2, '0'), W / 2, H / 2 - 6, 88, skin.paint, 0.3);
-  stencil(g, '泊 位', W / 2, H / 2 + 50, 16, skin.paint, 0.55);
   g.restore();
   for (let r = 1; r < ROWS; r += 2) for (let c = 1; c < COLS; c += 2) {
     if (rnd() > 0.22) continue;
@@ -449,7 +436,7 @@ export function mineImage(px) {
 export function bulletImage(look, team, px) {
   const [c, g] = layer(28, 16, px);
   g.translate(14, 8);
-  const glow = team ? '#ff7a2f' : '#45d4ff', core = team ? '#fff3e0' : '#eafcff';
+  const glow = team ? '#ff4b3e' : '#45d4ff', core = team ? '#fff1c9' : '#eafcff';
   if (look === 'rocket') {
     g.fillStyle = INK; rr(g, -8, -4, 18, 8, 3.5); g.fill();
     g.fillStyle = '#f4f4f4'; rr(g, -6.8, -2.8, 15.6, 5.6, 2.6); g.fill();
@@ -461,9 +448,10 @@ export function bulletImage(look, team, px) {
     g.fillStyle = '#ff4fd8'; disc(g, 0, 0, 5.8);
     g.fillStyle = '#ffffff'; disc(g, 1, -1, 2.6);
   } else {
-    g.fillStyle = INK; rr(g, -6, -4.6, 12, 9.2, 4.6); g.fill();
-    g.fillStyle = glow; rr(g, -4.8, -3.4, 9.6, 6.8, 3.4); g.fill();
-    g.fillStyle = core; rr(g, -2.4, -2, 6, 4, 2); g.fill();
+    const k = team ? 1.22 : 1;
+    g.fillStyle = INK; rr(g, -6 * k, -4.6 * k, 12 * k, 9.2 * k, 4.6 * k); g.fill();
+    g.fillStyle = glow; rr(g, -4.6 * k, -3.2 * k, 9.2 * k, 6.4 * k, 3.2 * k); g.fill();
+    g.fillStyle = core; rr(g, -2.2 * k, -1.8 * k, 5.4 * k, 3.6 * k, 1.8 * k); g.fill();
   }
   return c;
 }

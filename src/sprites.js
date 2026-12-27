@@ -329,7 +329,6 @@ export function drawTank(g, spr, t) {
   g.restore();
 }
 
-const SERIF = '"Noto Serif TC", "Songti TC", "PMingLiU", serif';
 
 export function drawContainer(g, w, h, z, no, skin) {
   const c = skin.boxes[no % skin.boxes.length], horiz = w >= h;
@@ -357,13 +356,6 @@ export function drawContainer(g, w, h, z, no, skin) {
     g.strokeStyle = alpha(edge, 0.7); g.lineWidth = 1.4;
     for (const k of [0.38, 0.62]) { g.beginPath(); g.moveTo(w * k, h - z + 2); g.lineTo(w * k, h - 2); g.stroke(); }
     g.fillStyle = alpha(edge, 0.7); for (const k of [0.38, 0.62]) { rr(g, w * k - 1.6, h - z * 0.55, 3.2, 3, 1); g.fill(); }
-  }
-  if (Math.max(w, h) >= 80) {
-    const cx = w / 2, cy = -z + h / 2, r = Math.min(w, h) * 0.3;
-    g.fillStyle = 'rgba(255,255,255,.9)'; disc(g, cx, cy, r + 1.5);
-    g.strokeStyle = edge; g.lineWidth = 1.4; g.beginPath(); g.arc(cx, cy, r - 1, 0, TAU); g.stroke();
-    g.fillStyle = edge; g.font = `900 ${r * 1.15}px ${SERIF}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(skin.marks[no % skin.marks.length], cx, cy + r * 0.06);
   }
 }
 

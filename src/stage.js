@@ -306,11 +306,9 @@ export class Stage extends P.Scene {
   youImage(px) {
     const [c, g] = layer(34, 40, px);
     g.lineJoin = 'round';
-    g.beginPath(); g.moveTo(8, 25); g.lineTo(26, 25); g.lineTo(17, 37); g.closePath();
+    g.beginPath(); g.moveTo(6, 21); g.lineTo(28, 21); g.lineTo(17, 36); g.closePath();
     g.strokeStyle = INK; g.lineWidth = 6; g.stroke();
     g.fillStyle = '#ffd23f'; g.fill();
-    g.font = '900 13px "Noto Sans TC", "PingFang TC", sans-serif'; g.textAlign = 'center';
-    g.lineWidth = 4.5; g.strokeText('你', 17, 18); g.fillStyle = '#fff'; g.fillText('你', 17, 18);
     return c;
   }
 

@@ -31,7 +31,7 @@ export const TYPES = {
   },
   2: {
     name: '拖船', desc: '慢吞吞地巡邏，看到你才開火。', speed: 52, weapon: 'shell', max: 1, cool: 1.8, r: TANK_R, hp: 1,
-    body: '#b5a46a', dark: '#6e6232', accent: '#efe3b0',
+    body: '#7d9a4e', dark: '#45602a', accent: '#d9ecb4',
     ...AI, turret: 2, err: 0.07, dodge: 0.2, keep: 7, los: 1, wander: 4,
   },
   3: {
@@ -83,21 +83,21 @@ export const ZONES = [
     name: '白晝', sea: ['#c9f6f1', '#8edcf0', '#7cc8ee'], ambient: null, shadow: [9, 8], shadowA: 0.24, shadowC: '#5463a8',
     floor: ['#ffffff', '#f1f8f6', '#e7f7f3', '#fcf0f5', '#f3f6fc', '#fdf6f9'], grout: ['#c2e3e5', '#d8cde5'], moss: '#b6f2e9',
     curb: ['#d3e6f1', '#aebfe6'], water: ['#b4f2eb', '#79d3ec', '#6cb7ea'], lamp: ['#ffffff', '#ffe3ef', '#f5a9cc'],
-    boxes: ['#f5b4d1', '#8fd8f0', '#a6ecdc', '#f9ceb6', '#cdbff2', '#fff0c4'], marks: '桃空若霞雪晴',
+    boxes: ['#f5b4d1', '#8fd8f0', '#a6ecdc', '#f9ceb6', '#cdbff2', '#fff0c4'],
     wood: ['#fdf0e2', '#efd3bf', '#d3a99c'], paint: '#f6c85f', rope: '#e8cfa8', rubber: '#4d5383', bloom: ['#f7a6c8', '#ffffff', '#ffd3e5'], drift: 'mote',
   },
   {
     name: '黃昏', sea: ['#ffe0c4', '#f5b6c4', '#b89ad8'], ambient: '#ffd9c4', glow: 0.45, shadow: [16, 9], shadowA: 0.26, shadowC: '#7a4f8f',
     floor: ['#fff8ee', '#feeadf', '#f9e6ea', '#fdeedf', '#f5e8f1'], grout: ['#ebc6b9', '#cdb3d8'], moss: '#ffdcc8',
     curb: ['#f4d6cf', '#c7a9d6'], water: ['#ffd6cc', '#e9a9c6', '#a891d6'], lamp: ['#fffbe8', '#ffe2b8', '#ffab7a'],
-    boxes: ['#f7a8a4', '#f8c891', '#c9a8e2', '#f3b9d6', '#a3c8ec', '#fbe2aa'], marks: '夕霞楓暮橙紫',
+    boxes: ['#f7a8a4', '#f8c891', '#c9a8e2', '#f3b9d6', '#a3c8ec', '#fbe2aa'],
     wood: ['#fdeedd', '#efcfb3', '#cf9f90'], paint: '#f7b267', rope: '#f1d2b4', rubber: '#5d4370', bloom: ['#ffb38a', '#fff0d0', '#ff8f8f'], drift: 'mote',
   },
   {
     name: '夜晚', sea: ['#38479a', '#222a6a', '#151a44'], ambient: '#6f76c4', glow: 1, shadow: [6, 6], shadowA: 0.24, shadowC: '#232766',
     floor: ['#f1eefb', '#e2e1f5', '#e8ecf8', '#efe6f5'], grout: ['#b1b3dc', '#a29cce'], moss: '#d4d8ff',
     curb: ['#cdd2ef', '#9aa0d6'], water: ['#7fa8e6', '#4d6cc4', '#30439a'], lamp: ['#fffdf0', '#fff0b8', '#ffc86a'],
-    boxes: ['#a3b6f2', '#c5a9ee', '#92d8e8', '#f3b4d2', '#a9e4ca', '#f7e3a8'], marks: '星月夜螢河雲',
+    boxes: ['#a3b6f2', '#c5a9ee', '#92d8e8', '#f3b4d2', '#a9e4ca', '#f7e3a8'],
     wood: ['#f4ecf6', '#dccde6', '#b4a0c8'], paint: '#f3e08a', rope: '#d8d0ee', rubber: '#30346c', bloom: ['#fff3a8', '#ffffff', '#c9d6ff'], drift: 'firefly',
   },
 ];

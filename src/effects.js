@@ -1,5 +1,5 @@
 const R = Math.random;
-const TEAM = [{ core: 0xeafcff, glow: 0x45d4ff, trail: 0x7fe7ff }, { core: 0xfff3e0, glow: 0xff7a2f, trail: 0xffb36b }];
+const TEAM = [{ core: 0xeafcff, glow: 0x45d4ff, trail: 0x7fe7ff }, { core: 0xfff1c9, glow: 0xff4b3e, trail: 0xff8a70 }];
 export const teamColor = (team) => TEAM[team] || TEAM[1];
 export const hexNum = (s) => parseInt(s.slice(1), 16);
 

@@ -136,7 +136,7 @@ const SOUNDS = {
     tone({ f0: 1800, t: 0.12, dur: 0.05, vol: 0.08 * q, pan: p });
   },
   fuse(p, q) { for (let i = 0; i < 5; i++) tone({ type: 'square', f0: 2200, t: i * 0.1, dur: 0.03, vol: 0.07 * q, pan: p }); },
-  empty() { tone({ type: 'square', f0: 140, f1: 110, dur: 0.035, vol: 0.12 }); hiss({ f0: 3000, q: 2, dur: 0.02, vol: 0.1 }); },
+  empty() { tone({ type: 'square', f0: 150, f1: 100, dur: 0.05, vol: 0.2 }); hiss({ f0: 3000, q: 2, dur: 0.025, vol: 0.14 }); },
   blocked(p, q) { hiss({ type: 'lowpass', f0: 600, f1: 200, dur: 0.07, vol: 0.3 * q, pan: p }); tone({ f0: 120, f1: 70, dur: 0.06, vol: 0.25 * q, pan: p }); },
   click() { tone({ type: 'triangle', f0: 880, f1: 1320, dur: 0.05, vol: 0.12 }); },
   back() { tone({ type: 'triangle', f0: 990, f1: 660, dur: 0.06, vol: 0.1 }); },
