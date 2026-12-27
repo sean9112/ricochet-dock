@@ -160,6 +160,10 @@ h1 span:nth-child(even) { color: #ffd0e2; }
 #levelGrid button small { font-size: 11px; color: var(--soft); font-weight: 700; }
 #levelGrid button.now { background: var(--sun); }
 #levelGrid button:disabled small { color: inherit; }
+#levelGrid button { position: relative; }
+#levelGrid button.past { background: #f6f2fb; color: #6b6f99; border-color: #9aa0c2; box-shadow: 0 4px 0 #9aa0c2; }
+#levelGrid button.cp::after { content: ""; position: absolute; top: 7px; right: 8px; width: 15px; height: 17px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 15 17'%3E%3Cpath d='M2.5 1.5v14' stroke='%232a3062' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M3.5 2h9.5l-2.6 3.4 2.6 3.4H3.5z' fill='%23ffd25e' stroke='%232a3062' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center / contain; }
+#levelGrid button.cp:disabled::after { opacity: .45; }
 #codexList { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; overflow-y: auto; padding: 2px 4px 8px; }
 #codexList li { display: flex; gap: 12px; align-items: center; padding: 10px 12px; background: #fff; border: var(--edge); border-radius: 16px; box-shadow: var(--drop); }
 #codexList li:first-child { background: #e3efff; }

@@ -80,6 +80,7 @@ export function judge(w, t, ang, tgt, wp, lead, slack = 0) {
   const muzzle = t.type.muzzle || 22;
   const segs = w.trace(t.x, t.y, ang, wp.bounces, 1200, wp.r);
   if (segs[0].d < muzzle + 2) return 0;
+  let first = 0;
   for (let k = 0; k < segs.length; k++) {
     const s = segs[k];
     let px = tgt.x, py = tgt.y, along = 0;
@@ -89,28 +90,42 @@ export function judge(w, t, ang, tgt, wp, lead, slack = 0) {
       px = tgt.x + tgt.vx * T; py = tgt.y + tgt.vy * T;
     }
     const hit = Math.hypot(s.x + s.dx * along - px, s.y + s.dy * along - py) < tgt.hitR + wp.r + 1 + slack;
-    const reach = hit ? along : s.d;
+    if (hit && !first) first = s.len + along;
+  }
+  if (!first) return 0;
+  for (let k = 0; k < segs.length; k++) {
+    const s = segs[k];
     for (const o of w.tanks) {
       if (!o.alive || o === tgt || o.team !== t.team || (o === t && k === 0)) continue;
-      const q = Math.max(0, Math.min(reach, (o.x - s.x) * s.dx + (o.y - s.y) * s.dy));
-      if (Math.hypot(s.x + s.dx * q - o.x, s.y + s.dy * q - o.y) < o.hitR + wp.r + 8) return 0;
+      for (const T of [0, 0.4, 0.8]) {
+        const ox = o.x + o.vx * T, oy = o.y + o.vy * T;
+        const q = Math.max(0, Math.min(s.d, (ox - s.x) * s.dx + (oy - s.y) * s.dy));
+        if (Math.hypot(s.x + s.dx * q - ox, s.y + s.dy * q - oy) < o.hitR + wp.r + 12) return 0;
+      }
     }
-    if (hit) return s.len + along;
+    for (const m of w.mines) {
+      const q = Math.max(0, Math.min(s.d, (m.x - s.x) * s.dx + (m.y - s.y) * s.dy));
+      if (Math.hypot(s.x + s.dx * q - m.x, s.y + s.dy * q - m.y) > wp.r + 12) continue;
+      if (w.tanks.some((o) => o.alive && o.team === t.team && Math.hypot(o.x - m.x, o.y - m.y) < BLAST_R + 16)) return 0;
+    }
   }
-  return 0;
+  return first;
 }
 
 function watch(w, t) {
   const b = t.brain;
-  if (b.dodge) return;
+  if (b.dodge && b.dodge.mine) return;
   for (const m of w.mines) {
     const d = Math.hypot(t.x - m.x, t.y - m.y);
-    if (d < BLAST_R + 36 && (m.fuse >= 0 || (m.team !== t.team && d < 80))) {
-      b.dodge = { x: (t.x - m.x) / (d || 1), y: (t.y - m.y) / (d || 1), left: 0.5 };
+    const lit = m.fuse >= 0;
+    if (d < BLAST_R + (lit ? 40 : 18) && (lit || m.team === t.team || d < 80)) {
+      const a = d > 1 ? 0 : w.rng() * TAU;
+      b.dodge = { x: d > 1 ? (t.x - m.x) / d : Math.cos(a), y: d > 1 ? (t.y - m.y) / d : Math.sin(a), left: lit ? 0.7 : 0.35, mine: true };
       b.repath = 0;
       return;
     }
   }
+  if (b.dodge) return;
   for (const s of w.bullets) {
     if (s.owner === t && !s.bounced) continue;
     const rx = t.x - s.x, ry = t.y - s.y, along = rx * s.dx + ry * s.dy;
@@ -138,7 +153,7 @@ function lay(w, t, tgt, dt) {
   const ty = t.type;
   if (d < 2 || d > (ty.layer ? 16 : 11)) return;
   if (w.mines.some((m) => Math.hypot(m.x - t.x, m.y - t.y) < BLAST_R)) return;
-  if (w.tanks.some((o) => o.alive && o !== t && o.team === t.team && Math.hypot(o.x - t.x, o.y - t.y) < 56)) return;
+  if (w.tanks.some((o) => o.alive && o !== t && o.team === t.team && Math.hypot(o.x - t.x, o.y - t.y) < BLAST_R + 40)) return;
   const cx = Math.floor(t.x / CELL), cy = Math.floor(t.y / CELL);
   const walls = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([x, y]) => !w.open(cx + x, cy + y)).length;
   const crate = [...w.crates.keys()].some((i) => Math.hypot(((i % COLS) + 0.5) * CELL - t.x, (Math.floor(i / COLS) + 0.5) * CELL - t.y) < BLAST_R);
@@ -190,7 +205,7 @@ function route(w, t, tgt) {
     if (w.sees(x, y, tgt.x, tgt.y, 4)) s += ty.los;
     if (e < CELL * 3) s -= 5;
     for (const o of w.tanks) if (o !== t && o.alive && o.team === t.team && Math.hypot(o.x - x, o.y - y) < CELL * 2.5) s -= 2;
-    for (const m of w.mines) if (Math.hypot(m.x - x, m.y - y) < BLAST_R + 20) s -= 4;
+    for (const m of w.mines) if (Math.hypot(m.x - x, m.y - y) < BLAST_R + 30) s -= 9;
     if (s > bs) { bs = s; best = i; }
   }
   for (let i = best; i >= 0 && f.from[i] >= 0; i = f.from[i]) {

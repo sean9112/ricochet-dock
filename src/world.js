@@ -5,7 +5,7 @@ import { wrap, turnTo } from './util.js';
 export const FLOOR = 0, WALL = 1, CRATE = 2, WATER = 3, VOID = 4;
 const PI = Math.PI;
 
-const MINE_ARM = 0.8, MINE_TRIGGER = 50, MINE_FUSE = 0.55, MINE_LIFE = 14;
+const MINE_ARM = 0.8, MINE_TRIGGER = 50, MINE_FUSE = 0.55, MINE_LIFE = 6;
 
 export class World {
   constructor(level, opt = {}) {

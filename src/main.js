@@ -17,7 +17,9 @@ const KEY = 'ricochet-dock-2';
 const save = Object.assign({ unlocked: 0, best: {}, run: null, seen: '', sfx: true, music: true, guide: true, muted: false }, (() => {
   try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
 })());
+const CHECK = (n) => Math.max(0, Math.floor((n + 1) / 10) * 10 - 1);
 if (save.run && !(save.run.level < LEVELS.length)) save.run = null;
+if (save.run) save.run.level = CHECK(save.run.level);
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 const unlocked = () => (location.hash === '#all' ? TOTAL - 1 : Math.min(save.unlocked, TOTAL - 1));
 
@@ -104,16 +106,16 @@ function startRun(level, lives = START_LIVES) {
   beginLevel();
 }
 
-function remember() {
+function remember(retry) {
   save.unlocked = Math.max(save.unlocked, run.level);
-  save.run = { level: run.level, lives: run.lives };
+  if (!retry && CHECK(run.level) === run.level) save.run = { level: run.level, lives: run.lives };
   store();
 }
 
 
 function beginLevel(retry = false) {
   const n = run.level, lv = LEVELS[n];
-  remember();
+  remember(retry);
   world = new World(lv, { dead: run.dead });
   if (!retry) { run.time = 0; run.shots = 0; run.hits = 0; }
   phase = 'intro';
@@ -203,10 +205,10 @@ function advance() {
     return beginLevel();
   }
   if (run.lives > 0) return beginLevel(true);
-  const lv = run.level;
-  save.run = { level: lv, lives: START_LIVES };
+  const lv = run.level, cp = CHECK(lv);
+  save.run = { level: cp, lives: START_LIVES };
   store();
-  finish('戰車全毀', `撐到第 ${lv + 1} 關「${LEVELS[lv].name}」。`, [['擊毀', run.kills], ['抵達', `${lv + 1} 關`], ['陣亡', run.deaths]], `從第 ${lv + 1} 關再來`, () => startRun(lv));
+  finish('戰車全毀', `撐到第 ${lv + 1} 關「${LEVELS[lv].name}」。`, [['擊毀', run.kills], ['抵達', `${lv + 1} 關`], ['陣亡', run.deaths]], `從第 ${cp + 1} 關再來`, () => startRun(cp));
 }
 
 let again = null, resultAt = 0;
@@ -514,8 +516,8 @@ on('btnLevels', () => {
   const max = unlocked(), cur = save.run ? save.run.level : -1;
   const zones = ['白晝', '黃昏', '夜晚'];
   $('levelGrid').innerHTML = zones.map((z, k) => { const [a, b] = ZONE_RANGE[k]; return `<h3>${z}　${a + 1}–${b}</h3><div class="grid">${LEVELS.slice(a, b).map((l, j) => {
-    const i = a + j, open = i <= max, best = save.best[i];
-    return `<button type="button" data-n="${i}" class="${i === cur ? 'now' : ''}" ${open ? '' : 'disabled'}><b>${i + 1}</b>${open ? l.name : '未解鎖'}<small>${best ? `最佳 ${best} 秒` : open ? '尚未通過' : '　'}</small></button>`;
+    const i = a + j, seen = i <= max, open = seen && (CHECK(i) === i || location.hash === '#all'), best = save.best[i];
+    return `<button type="button" data-n="${i}" class="${[i === cur ? 'now' : '', CHECK(i) === i ? 'cp' : '', seen && !open ? 'past' : ''].join(' ').trim()}" ${open ? '' : 'disabled'}><b>${i + 1}</b>${seen ? l.name : '未解鎖'}<small>${best ? `最佳 ${best} 秒` : seen ? '尚未通過' : '　'}</small></button>`;
   }).join('')}</div>`; }).join('');
   $('levels').hidden = false;
   const now = $('levelGrid').querySelector('.now') || $('levelGrid').querySelector('button:not(:disabled)');
