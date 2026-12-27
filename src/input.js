@@ -58,17 +58,18 @@ export function createInput(canvas, stickEl) {
       stickR.style.left = `${x}px`; stickR.style.top = `${y}px`;
       stickR.classList.add('on'); zoneR.classList.add('busy');
     };
+    const free = (s) => s.id === null || !held_(s.id);
     if (api.ctrl === 'twin') {
-      if (x < innerWidth / 2) { if (stick.id === null) startL(); }
-      else if (rs.id === null) startR();
+      if (x < innerWidth / 2) { if (free(stick)) startL(); }
+      else if (free(rs)) startR();
     } else if (api.ctrl === 'tri') {
-      if (x >= innerWidth / 2) { if (rs.id === null) startR(); }
-      else if (y >= innerHeight / 2) { if (stick.id === null) startL(); }
+      if (x >= innerWidth / 2) { if (free(rs)) startR(); }
+      else if (y >= innerHeight / 2) { if (free(stick)) startL(); }
       else {
         shots.push({ pad: true });
         zoneF.classList.remove('hit'); void zoneF.offsetWidth; zoneF.classList.add('hit');
       }
-    } else if (stick.id === null && inZone(zoneL, x, y)) startL();
+    } else if (free(stick) && inZone(zoneL, x, y)) startL();
     else {
       aims.delete(e.pointerId);
       aims.set(e.pointerId, { id: e.pointerId, x: e.clientX, y: e.clientY });
@@ -97,6 +98,11 @@ export function createInput(canvas, stickEl) {
   };
   canvas.addEventListener('pointerup', lift);
   canvas.addEventListener('pointercancel', lift);
+  const held_ = (id) => { try { return canvas.hasPointerCapture(id); } catch { return false; } };
+  const stop = (e) => { if (api.active) e.preventDefault(); };
+  document.addEventListener('touchmove', stop, { passive: false });
+  document.addEventListener('gesturestart', stop, { passive: false });
+  document.addEventListener('gesturechange', stop, { passive: false });
   addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'touch' && !touchMode) { touchMode = true; listeners.touch.forEach((f) => f(true)); }
   }, true);

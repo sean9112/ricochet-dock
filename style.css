@@ -28,6 +28,7 @@ h1, h2, h3, p, ul, dl, dd { margin: 0; padding: 0; }
 canvas { display: block; }
 #stage { position: fixed; inset: 0; overflow: hidden; touch-action: none; background: #bfeff0; }
 #stage canvas { touch-action: none; }
+body[data-mode=play], body[data-mode=play] button { touch-action: none; }
 [data-mode=play] #stage { cursor: none; }
 .touch[data-mode=play] #stage { cursor: default; }
 #probe { position: fixed; visibility: hidden; pointer-events: none; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
