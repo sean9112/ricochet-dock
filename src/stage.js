@@ -410,7 +410,7 @@ export class Stage extends P.Scene {
       for (const m of v.tMasks) m.setRotation(t.turret);
       v.turret.setRotation(t.turret);
       v.shadow.setPosition(t.x + sx * 0.45, t.y + sy * 0.45).setRotation(t.hull).setAlpha(z.shadowA * 0.9 * vis).setVisible(vis > 0.01);
-      if (v.label) { if (this.rotate) v.label.setPosition(t.x + 24, t.y).setRotation(Math.PI / 2); else v.label.setPosition(t.x, t.y - 24).setRotation(0); v.label.setVisible(vis > 0.01); }
+      if (v.label) { if (v.away !== !!t.away) { v.away = !!t.away; v.label.setText(t.away ? `${t.name}（電腦）` : t.name); } if (this.rotate) v.label.setPosition(t.x + 24, t.y).setRotation(Math.PI / 2); else v.label.setPosition(t.x, t.y - 24).setRotation(0); v.label.setVisible(vis > 0.01); }
     }
     for (const t of w.tanks) if (!this.tankViews.has(t)) this.tankView(t);
 

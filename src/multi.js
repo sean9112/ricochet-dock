@@ -169,6 +169,7 @@ export function createMulti(ctx) {
     wake(false);
     for (const id of ['netMenu', 'netResult', 'mpName']) $(id).hidden = true;
     $('feed').replaceChildren();
+    $('watching').hidden = true;
     try { history.replaceState(null, '', location.pathname + location.search); } catch {}
     ctx.goTitle();
     if (text) { open(); $('mpPick').hidden = false; $('mpNameForm').hidden = true; $('mpWho').textContent = myName(); msg(text); }
@@ -184,7 +185,7 @@ export function createMulti(ctx) {
     const key = JSON.stringify([r, client.ping, client.away]);
     if (key === lobbyKey && !force) return;
     lobbyKey = key;
-    const host = amHost(), lobby = r.phase === 'lobby';
+    const host = amHost(), lobby = r.phase === 'lobby', seatNo = mySeat();
     const seat = (p, i) => {
       const you = p && p.id === client.id, away = p && client.away.includes(p.id);
       const tags = [p && p.id === r.host ? '<em class="crown">房主</em>' : '', p && p.ready ? '<em class="ok">準備</em>' : '', away ? '<em class="off">斷線</em>' : ''].join('');
@@ -196,6 +197,8 @@ export function createMulti(ctx) {
       if (host && p && !p.bot && !you) extra = `<button class="mini" data-host="${esc(p.id)}" type="button">交給他</button>`;
       return `<li class="seat${you ? ' me' : ''}${p ? '' : ' empty'}${p && p.bot ? ' bot' : ''}"><button class="sit" data-slot="${i}" type="button" ${p || !lobby ? 'disabled' : ''}>${label}</button>${extra}</li>`;
     };
+    const side = seatNo < 0 ? -1 : seatNo < SEATS ? 0 : 1;
+    document.querySelectorAll('#lobby .team .dot').forEach((d, k) => { d.className = 'dot ' + (side < 0 ? (k ? 'b' : 'a') : k === side ? 'ally' : 'foe'); });
     $('lbA').innerHTML = r.slots.slice(0, SEATS).map((p, i) => seat(p, i)).join('');
     $('lbB').innerHTML = r.slots.slice(SEATS).map((p, i) => seat(p, i + SEATS)).join('');
     $('lbBench').innerHTML = r.bench.map((p, i) => {
@@ -208,7 +211,7 @@ export function createMulti(ctx) {
       const bad = (k === 'max' && v === 0 && !r.tank.mines) || (k === 'mines' && v === 0 && !r.tank.max);
       return `<button type="button" data-rule="${k}" data-v='${JSON.stringify(v)}' aria-pressed="${value(k) === v}" ${!host || !lobby || bad ? 'disabled' : ''}>${text}</button>`;
     }).join('')}</div></div>`).join('');
-    const go = $('lbGo'), seatNo = mySeat(), mine = me();
+    const go = $('lbGo'), mine = me();
     const humans = r.slots.filter((p) => p && !p.bot && p.id !== r.host);
     const waiting = humans.filter((p) => !p.ready).length;
     const teams = [0, 1].map((k) => r.slots.slice(k * SEATS, k * SEATS + SEATS).some(Boolean));
@@ -278,6 +281,7 @@ export function createMulti(ctx) {
     switch (n.e) {
       case 'room':
         if (stage === 'lobby') renderLobby();
+        if (stage === 'game') awayNotes();
         if (client.room.phase === 'lobby' && stage === 'game' && !(client.match && client.match.over)) toLobby();
         if (stage === 'result') $('nrBack').disabled = client.room.phase !== 'lobby';
         break;
@@ -301,6 +305,18 @@ export function createMulti(ctx) {
     }
   }
 
+  function awayNotes() {
+    const w = client.world;
+    if (!w) return;
+    const away = new Set(client.away);
+    for (const t of w.tanks) {
+      const now = away.has(t.owner);
+      if (now === !!t.away) continue;
+      t.away = now;
+      post(now ? `${tag(t)}<span>離線，由電腦接手</span>` : `${tag(t)}<span>回來了</span>`);
+    }
+  }
+
   function startGame() {
     const w = client.world, again = stage === 'game' && ctx.mode === 'net';
     stage = 'game';
@@ -308,6 +324,8 @@ export function createMulti(ctx) {
     dead = null; overAt = 0; cardKey = ''; queued = [];
     if (ctx.mode !== 'net') ctx.setMode('net');
     lastWorld = w;
+    const away = new Set(client.away);
+    for (const t of w.tanks) t.away = away.has(t.owner);
     ctx.layout();
     if (again) return;
     $('netMenu').hidden = true;
@@ -329,6 +347,7 @@ export function createMulti(ctx) {
     $('netResult').hidden = true;
     $('netMenu').hidden = true;
     $('feed').replaceChildren();
+    $('watching').hidden = true;
     ctx.hideCard();
     lastWorld = null;
     client.world = null;
@@ -352,10 +371,17 @@ export function createMulti(ctx) {
     audio.play(s !== null && o.winner === s ? 'victory' : 'lose');
   }
 
+  const tag = (t) => `<b class="t${t.team}">${esc(t.owner === client.id ? '你' : t.name)}</b>`;
   function feed(ev) {
-    const v = ev.tank, by = ev.by, li = document.createElement('li');
-    const tag = (t) => `<b class="t${t.team}">${esc(t.owner === client.id ? '你' : t.name)}</b>`;
-    li.innerHTML = by && by !== v ? `${tag(by)}<span>擊毀</span>${tag(v)}` : `${tag(v)}<span>被炸毀</span>`;
+    const v = ev.tank, by = ev.by;
+    if (!by) return post(`${tag(v)}<span>被炸毀</span>`);
+    if (by === v) return post(`${tag(v)}<span>自爆</span>`);
+    post(by.side === v.side ? `${tag(by)}<span>誤擊</span>${tag(v)}` : `${tag(by)}<span>擊毀</span>${tag(v)}`);
+  }
+
+  function post(html) {
+    const li = document.createElement('li');
+    li.innerHTML = html;
     const f = $('feed');
     f.append(li);
     while (f.children.length > 4) f.firstChild.remove();
@@ -392,6 +418,7 @@ export function createMulti(ctx) {
     $('levelNo').textContent = m.overtime ? '延長' : fmt(left);
     $('levelName').textContent = m.mode === 'rounds' ? `第 ${m.round} 回合` : '團隊死鬥';
     const s = sideOf(), a = s === 1 ? 1 : 0;
+    $('watching').hidden = !(s === null && stage === 'game');
     $('score').innerHTML = `<b class="t0">${m.score[a]}</b><span>:</span><b class="t1">${m.score[1 - a]}</b>`;
     if (s !== null) $('score').setAttribute('aria-label', `我方 ${m.score[a]} 比 對方 ${m.score[1 - a]}`);
     if (m.mode === 'tdm' || !w.player) return;
