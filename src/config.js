@@ -94,7 +94,7 @@ export const ZONES = [
     name: '夜晚', sea: ['#38479a', '#222a6a', '#151a44'], ambient: '#6f76c4', glow: 1, shadow: [6, 6], shadowA: 0.24, shadowC: '#232766',
     floor: ['#f1eefb', '#e2e1f5', '#e8ecf8', '#efe6f5'], grout: ['#b1b3dc', '#a29cce'], moss: '#d4d8ff',
     curb: ['#cdd2ef', '#9aa0d6'], water: ['#7fa8e6', '#4d6cc4', '#30439a'], lamp: ['#fffdf0', '#fff0b8', '#ffc86a'],
-    boxes: ['#a3b6f2', '#c5a9ee', '#92d8e8', '#f3b4d2', '#a9e4ca', '#f7e3a8'],
+    boxes: ['#6f8ae8', '#9a7ae0', '#4fb0d4', '#e486b8', '#62c49c', '#e8c25e'],
     wood: ['#f4ecf6', '#dccde6', '#b4a0c8'], paint: '#f3e08a', rope: '#d8d0ee', rubber: '#30346c', bloom: ['#fff3a8', '#ffffff', '#c9d6ff'], drift: 'firefly',
   },
 ];
