@@ -494,12 +494,13 @@ export class Stage extends P.Scene {
         const limit = k === 0 ? s.d : Math.min(s.d, 200);
         for (let d = k === 0 ? 26 : 8; d < limit; d += 11) {
           const fade = k === 0 ? 1 : 1 - d / 210, X = s.x + s.dx * d, Y = s.y + s.dy * d - BZ;
-          g.fillStyle(0x16161f, 0.5 * fade); g.fillCircle(X, Y, 2.6);
-          g.fillStyle(k ? 0xbdf3ff : 0xffffff, 0.95 * fade); g.fillCircle(X, Y, 1.7);
+          g.fillStyle(0xffffff, 0.9 * fade); g.fillCircle(X, Y, 3.4);
+          g.fillStyle(k ? 0x3d8bfd : 0x2a3062, 0.95 * fade); g.fillCircle(X, Y, 2.2);
         }
         if (k < segs.length - 1 && s.end) {
-          g.lineStyle(1.6, 0xffffff, 0.85);
-          g.strokeCircle(s.x + s.dx * s.d, s.y + s.dy * s.d - BZ, 4.5 + Math.sin(now * 8) * 0.8);
+          const bx = s.x + s.dx * s.d, by = s.y + s.dy * s.d - BZ, br = 5 + Math.sin(now * 8) * 0.8;
+          g.lineStyle(4, 0xffffff, 0.9); g.strokeCircle(bx, by, br);
+          g.lineStyle(2, 0x2a3062, 0.95); g.strokeCircle(bx, by, br);
         }
       });
     }
