@@ -28,6 +28,7 @@ function aim(w, t, tgt, dt) {
   const ty = t.type, b = t.brain;
   if (b.plan) {
     t.turret = turnTo(t.turret, b.plan.ang, ty.turret * dt);
+    if (ty.snipe && Math.abs(wrap(t.turret - b.plan.ang)) < 0.05) t.turret = b.plan.ang;
     if (t.cool <= 0 && t.live < ty.max && Math.abs(wrap(t.turret - b.plan.ang)) < 0.05) {
       const g = (w.rng() + w.rng() - w.rng() - w.rng()) * 0.7;
       if (w.fire(t, t.turret + g * ty.err)) {
@@ -51,8 +52,44 @@ function leadPoint(t, tgt, speed, lead) {
   return [px, py];
 }
 
+function missOf(w, t, ang, tgt, wp, lead) {
+  const segs = w.trace(t.x, t.y, ang, wp.bounces, 4000, wp.r);
+  let best = Infinity;
+  for (const s of segs) {
+    let px = tgt.x, py = tgt.y, along = 0;
+    for (let i = 0; i < 2; i++) {
+      along = Math.max(0, Math.min(s.d, (px - s.x) * s.dx + (py - s.y) * s.dy));
+      const T = (s.len + along) / wp.speed * lead;
+      px = tgt.x + tgt.vx * T; py = tgt.y + tgt.vy * T;
+    }
+    best = Math.min(best, Math.hypot(s.x + s.dx * along - px, s.y + s.dy * along - py));
+    if (best < tgt.hitR) break;
+  }
+  return best;
+}
+
+function snipe(w, t, tgt) {
+  const ty = t.type, wp = WEAPONS[ty.weapon], M = 720, ms = new Float32Array(M), step = TAU / M;
+  for (let i = 0; i < M; i++) ms[i] = missOf(w, t, i * step, tgt, wp, ty.lead);
+  const cands = [];
+  for (let i = 0; i < M; i++) if (ms[i] < 80 && ms[i] <= ms[(i + M - 1) % M] && ms[i] <= ms[(i + 1) % M]) cands.push(i);
+  cands.sort((a, b) => ms[a] - ms[b]);
+  let best = null, bl = Infinity;
+  for (const i of cands.slice(0, 6)) {
+    let lo = (i - 1) * step, hi = (i + 1) * step;
+    for (let k = 0; k < 14; k++) {
+      const m1 = lo + (hi - lo) / 3, m2 = hi - (hi - lo) / 3;
+      if (missOf(w, t, m1, tgt, wp, ty.lead) < missOf(w, t, m2, tgt, wp, ty.lead)) hi = m2; else lo = m1;
+    }
+    const a = (lo + hi) / 2, l = judge(w, t, a, tgt, wp, ty.lead);
+    if (l > 0 && l < bl) { bl = l; best = a; }
+  }
+  return best === null ? null : { ang: best, bank: true };
+}
+
 function planShot(w, t, tgt, old) {
   const ty = t.type, wp = WEAPONS[ty.weapon], b = t.brain;
+  if (ty.snipe) return snipe(w, t, tgt);
   const [px, py] = leadPoint(t, tgt, wp.speed, ty.lead);
   const ang = Math.atan2(py - t.y, px - t.x);
   if (judge(w, t, ang, tgt, wp, ty.lead) > 0) return { ang };
@@ -78,7 +115,7 @@ function planShot(w, t, tgt, old) {
 
 export function judge(w, t, ang, tgt, wp, lead, slack = 0) {
   const muzzle = t.type.muzzle || 22;
-  const segs = w.trace(t.x, t.y, ang, wp.bounces, 1200, wp.r);
+  const segs = w.trace(t.x, t.y, ang, wp.bounces, 4000, wp.r);
   if (segs[0].d < muzzle + 2) return 0;
   let first = 0;
   for (let k = 0; k < segs.length; k++) {
@@ -134,7 +171,7 @@ function watch(w, t) {
     if (Math.abs(side) > t.r + s.r + 10) continue;
     const wall = w.cast(s.x, s.y, s.dx, s.dy, along, s.r);
     if (wall && wall.t < along - t.r) continue;
-    if (w.rng() > t.type.dodge) { b.dodge = { x: 0, y: 0, left: 0.3, idle: true }; return; }
+    if (s.owner !== t && w.rng() > t.type.dodge) { b.dodge = { x: 0, y: 0, left: 0.3, idle: true }; return; }
     let k = side >= 0 ? 1 : -1;
     const free = (q) => w.open(Math.floor((t.x - s.dy * q * 30) / CELL), Math.floor((t.y + s.dx * q * 30) / CELL));
     if (!free(k) && free(-k)) k = -k;

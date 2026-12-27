@@ -54,7 +54,7 @@ export const TYPES = {
   6: tank({
     name: '燈塔', speed: SPEED.fixed, weapon: 'lance', max: 1,
     body: '#f4f1ea', dark: '#9a8f80', accent: '#e63946',
-    turret: 2.6, bank: 70,
+    turret: 4.5, bank: 70, snipe: true, err: 0, lead: 1,
   }),
   7: tank({
     name: '獵犬', speed: SPEED.fast, weapon: 'shell', max: 5, mines: 2,
