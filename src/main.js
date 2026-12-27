@@ -324,6 +324,7 @@ function aimPoint() {
     const a = Math.atan2(ay, ax);
     return { x: p.x + Math.cos(a) * 160, y: p.y + Math.sin(a) * 160, pad: true };
   }
+  if (input.touch && input.ctrl === 'tri') return { x: p.x + Math.cos(p.turret) * 160, y: p.y + Math.sin(p.turret) * 160, pad: true };
   if (input.touch) {
     const t = input.aimTouch;
     return t ? view.toWorld(t.x, t.y) : null;
