@@ -196,7 +196,7 @@ function advance() {
     if (run.level + 1 >= TOTAL) {
       save.run = null; store();
       audio.play('victory');
-      return finish('港灣平定', `三十個泊位全部清空，總共擊毀 ${run.kills} 台戰車。`, [], '從第 1 關再玩一次', () => startRun(0));
+      return finish('港灣平定', `二十個泊位全部清空，總共擊毀 ${run.kills} 台戰車。`, [], '從第 1 關再玩一次', () => startRun(0));
     }
     run.level++;
     run.dead = new Set();
@@ -285,7 +285,7 @@ function events(w, quiet) {
       case 'hit': audio.play('hit', pp, 1); if (ev.by === p) run.hits++; hud(true); break;
       case 'kill':
         audio.play('explode', pp, 1, ev.big);
-        if (ev.tank.team === 1) {
+        if (ev.tank.team === 1 && phase === 'fight' && p.alive) {
           run.kills++;
           run.dead.add(ev.tank.no);
           if (ev.by === p) { run.hits++; freeze = Math.max(freeze, ev.big ? 0.25 : 0.06); }
