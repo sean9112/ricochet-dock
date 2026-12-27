@@ -96,7 +96,6 @@ svg { display: block; width: 100%; fill: currentColor; }
 #zoneR::after { background: rgba(255, 122, 168, .55); }
 .zone.busy::before, .zone.busy::after { opacity: 0; }
 .touch[data-mode=play]:not([data-ctrl=tri]) #zoneL, .touch[data-ctrl=twin][data-mode=play] #zoneR { display: block; }
-[data-ctrl=tri] .stick { display: none; }
 .touch[data-ctrl=tri][data-mode=play] #stickR i { background: #ff7aa8; }
 [data-ctrl=twin] #btnMine, [data-ctrl=tri] #btnMine { right: calc(var(--zone) + 6px + var(--safe-r)); }
 [data-ctrl=twin].side #btnMine, [data-ctrl=tri].side #btnMine { right: auto; left: calc((var(--zone) - 66px) / 2 + var(--safe-l)); bottom: calc(var(--zone) + 8px + var(--safe-b)); }
