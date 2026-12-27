@@ -1,4 +1,4 @@
-import { CELL, COLS, WEAPONS, BLAST_R, MUZZLE } from './config.js';
+import { CELL, COLS, BLAST_R, MUZZLE } from './config.js';
 import { wrap, turnTo } from './util.js';
 
 const TAU = Math.PI * 2, N = 360;
@@ -72,7 +72,7 @@ function missOf(w, t, ang, tgt, wp, lead) {
 }
 
 function snipe(w, t, tgt) {
-  const ty = t.type, wp = WEAPONS[ty.weapon], M = 720, ms = new Float32Array(M), step = TAU / M;
+  const ty = t.type, wp = ty.gun, M = 720, ms = new Float32Array(M), step = TAU / M;
   for (let i = 0; i < M; i++) ms[i] = missOf(w, t, i * step, tgt, wp, ty.lead);
   const cands = [];
   for (let i = 0; i < M; i++) if (ms[i] < 80 && ms[i] <= ms[(i + M - 1) % M] && ms[i] <= ms[(i + 1) % M]) cands.push(i);
@@ -91,7 +91,7 @@ function snipe(w, t, tgt) {
 }
 
 function planShot(w, t, tgt, old) {
-  const ty = t.type, wp = WEAPONS[ty.weapon], b = t.brain;
+  const ty = t.type, wp = ty.gun, b = t.brain;
   if (ty.snipe) return snipe(w, t, tgt);
   const [px, py] = leadPoint(t, tgt, wp.speed, ty.lead);
   const ang = Math.atan2(py - t.y, px - t.x);

@@ -1,4 +1,4 @@
-import { CELL, COLS, W, H, WEAPONS, ZONES, BLAST_R, MUZZLE } from './config.js';
+import { CELL, COLS, W, H, ZONES, BLAST_R, MUZZLE } from './config.js';
 import { TankSprite, LIFT, TURRET_LIFT, layer, INK, TAU } from './sprites.js';
 import { bandOf, hintImage, EDGE, BH, WALL_Z, CRATE_Z, BZ, MX, MT, MB, lampSpots, bollardSpots, packWalls, crateImage, crateShadow, bakeGround, caustics, seaGradient, boatImage, buoyImage, shipImage, koiImage, sparkleImage, mineImage, bulletImage, fxTextures } from './bake.js';
 import { Effects, teamColor, hexNum } from './effects.js';
@@ -492,7 +492,7 @@ export class Stage extends P.Scene {
     const g = this.aimG.clear(), w = this.world, p = w.player;
     if (!aim) return;
     const { x, y, guide, left, max, cursor } = aim;
-    const wp = WEAPONS[p.type.weapon], ang = Math.atan2(y - p.y, x - p.x);
+    const wp = p.type.gun, ang = Math.atan2(y - p.y, x - p.x);
     const block = p && p.alive && w.cast(p.x, p.y, Math.cos(ang), Math.sin(ang), MUZZLE, wp.r);
     if (block) {
       const bx = p.x + Math.cos(ang) * block.t, by = p.y + Math.sin(ang) * block.t - BZ;

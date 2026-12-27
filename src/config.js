@@ -19,7 +19,7 @@ export const WEAPONS = {
 export const SPEED = { fixed: 0, slow: 50, fast: 150 };
 const dodgeOf = (speed) => ({ 0: 0, 50: 0.3, 150: 0.9 })[speed];
 const AI = { think: 0.1, grace: 0.9, cool: 0.14, err: 0.02, lead: 0.8, bank: 40, keep: 6, los: 0, wander: 3, turret: 4, mines: 0 };
-const tank = (o) => ({ r: TANK_R, ...AI, dodge: dodgeOf(o.speed), ...o });
+const tank = (o) => ({ r: TANK_R, ...AI, dodge: dodgeOf(o.speed), gun: WEAPONS[o.weapon], ...o });
 
 export const TYPES = {
   player: tank({
@@ -73,6 +73,13 @@ export const TYPES = {
     turret: 4, keep: 6, los: 1, wander: 3,
   }),
 };
+
+export const TANK_OPTIONS = { speed: ['slow', 'fast'], weapon: ['shell', 'rocket'], max: [1, 2, 3, 4, 5], bounces: [0, 1, 2], mines: [0, 1, 2, 3, 4, 5] };
+export const TANK_DEFAULT = { speed: 'fast', weapon: 'shell', max: 5, bounces: 1, mines: 2 };
+export function customTank(cfg) {
+  const speed = SPEED[cfg.speed];
+  return { ...TYPES.player, speed, dodge: dodgeOf(speed), weapon: cfg.weapon, max: cfg.max, mines: cfg.mines, gun: { ...WEAPONS[cfg.weapon], bounces: cfg.bounces } };
+}
 
 export const ORDER = ['1', '2', '3', '4', '5', '6', '7', '9', '8'];
 

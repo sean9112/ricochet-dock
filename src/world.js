@@ -1,11 +1,11 @@
-import { CELL, COLS, ROWS, W, H, WEAPONS, TYPES, BLAST_R, MUZZLE } from './config.js';
+import { CELL, COLS, ROWS, W, H, TYPES, BLAST_R, MUZZLE } from './config.js';
 import { updateAI, newBrain } from './ai.js';
 import { wrap, turnTo } from './util.js';
 
 export const FLOOR = 0, WALL = 1, CRATE = 2, WATER = 3, VOID = 4;
 const PI = Math.PI;
 
-const MINE_ARM = 0.8, MINE_TRIGGER = 50, MINE_FUSE = 0.55, MINE_LIFE = 6;
+const MINE_ARM = 0.8, MINE_TRIGGER = 50, MINE_FUSE = 0.55, MINE_LIFE = 6, SHIELD = 1.5;
 
 export class World {
   constructor(level, opt = {}) {
@@ -46,8 +46,8 @@ export class World {
     const seated = [0, 0];
     for (const m of opt.roster || []) {
       const list = this.spawns[m.team], at = list[seated[m.team]++ % list.length];
-      const t = this.addTank('player', Math.floor(at.x / CELL), Math.floor(at.y / CELL), m.team, !!m.bot);
-      Object.assign(t, { owner: m.id, name: m.name, kills: 0, deaths: 0, backAt: 0 });
+      const t = this.addTank('player', Math.floor(at.x / CELL), Math.floor(at.y / CELL), m.team, !!m.bot, opt.tank);
+      Object.assign(t, { owner: m.id, name: m.name, backAt: 0, ack: 0 });
       if (m.local) this.player = t;
     }
     for (const t of this.tanks) {
@@ -60,12 +60,11 @@ export class World {
 
   get enemies() { return this.tanks.filter((t) => t.alive && t.team === 1); }
 
-  addTank(kind, c, r, team, ai) {
-    const type = TYPES[kind];
+  addTank(kind, c, r, team, ai, type = TYPES[kind]) {
     const t = {
       id: this.nextId++, kind, type, team, ai, r: type.r,
       x: (c + 0.5) * CELL, y: (r + 0.5) * CELL, vx: 0, vy: 0, hull: 0, turret: 0,
-      alive: true, live: 0, mines: 0,
+      alive: true, live: 0, mines: 0, shield: 0,
       cool: 0.3 + this.rng() * 0.6, recoil: 0, dist: 0, input: { x: 0, y: 0 },
     };
     t.brain = newBrain(t, this.rng);
@@ -85,7 +84,7 @@ export class World {
       }
       if (s > bs) { bs = s; best = p; }
     }
-    Object.assign(t, { x: best.x, y: best.y, vx: 0, vy: 0, alive: true, cool: 0.4, recoil: 0, input: { x: 0, y: 0 } });
+    Object.assign(t, { x: best.x, y: best.y, vx: 0, vy: 0, alive: true, shield: SHIELD, cool: 0.4, recoil: 0, input: { x: 0, y: 0 } });
     t.brain = newBrain(t, this.rng);
     const o = this.targetOf(t);
     if (o) t.hull = t.turret = Math.atan2(o.y - t.y, o.x - t.x);
@@ -172,6 +171,7 @@ export class World {
       if (!t.alive) continue;
       t.cool -= dt;
       t.recoil = Math.max(0, t.recoil - dt * 5);
+      if (t.shield > 0) t.shield = Math.max(0, t.shield - dt);
       if (t.ai) updateAI(this, t, dt);
       else this.drive(t, t.input.x, t.input.y, dt);
     }
@@ -255,7 +255,7 @@ export class World {
   fire(t, ang) {
     if (!t.alive || t.cool > 0) return false;
     if (t.live >= t.type.max) { if (!t.ai) { this.events.push({ e: 'empty', team: t.team, x: t.x + Math.cos(ang) * MUZZLE, y: t.y + Math.sin(ang) * MUZZLE }); t.cool = 0.12; } return false; }
-    const weapon = t.type.weapon, w = WEAPONS[weapon], dx = Math.cos(ang), dy = Math.sin(ang);
+    const w = t.type.gun, dx = Math.cos(ang), dy = Math.sin(ang);
     const block = this.cast(t.x, t.y, dx, dy, MUZZLE, w.r);
     if (block) {
       t.cool = 0.15;
@@ -264,11 +264,12 @@ export class World {
     }
     const b = {
       id: this.nextId++, x: t.x + dx * MUZZLE, y: t.y + dy * MUZZLE, dx, dy,
-      speed: w.speed, r: w.r, bounces: w.bounces, weapon, look: w.look,
+      speed: w.speed, r: w.r, bounces: w.bounces, look: w.look,
       owner: t, team: t.team, age: 0, bounced: false, alive: true,
     };
     this.bullets.push(b);
     t.live++;
+    t.shield = 0;
     t.cool = t.type.cool;
     t.recoil = 1;
     this.events.push({ e: 'fire', x: b.x, y: b.y, dx, dy, look: w.look, team: t.team, tank: t });
@@ -330,6 +331,7 @@ export class World {
       const px = x0 + sx * k, py = y0 + sy * k;
       if (Math.hypot(t.x - px, t.y - py) < t.r + b.r - 1) {
         b.x = px; b.y = py;
+        if (t.shield > 0) { this.endBullet(b, 'pop'); return true; }
         this.endBullet(b);
         this.kill(t, b.owner);
         return true;
@@ -360,7 +362,8 @@ export class World {
   }
 
   dropMine(t) {
-    if (t.mines >= t.type.mines) return false;
+    if (!t.alive || t.mines >= t.type.mines) return false;
+    t.shield = 0;
     const m = { id: this.nextId++, x: t.x, y: t.y, owner: t, team: t.team, age: 0, fuse: -1, alive: true };
     this.mines.push(m);
     t.mines++;
@@ -378,8 +381,7 @@ export class World {
   explode(x, y, R, owner) {
     this.events.push({ e: 'blast', x, y, r: R });
     for (const t of this.tanks) {
-      if (!this.friendlyFire && owner && t.team === owner.team) continue;
-      if (t.alive && Math.hypot(t.x - x, t.y - y) < R + t.r * 0.4) this.kill(t, owner);
+      if (t.alive && !(t.shield > 0) && Math.hypot(t.x - x, t.y - y) < R + t.r * 0.4) this.kill(t, owner);
     }
     for (const b of this.bullets) if (b.alive && Math.hypot(b.x - x, b.y - y) < R) this.endBullet(b, 'pop');
     for (const i of [...this.crates]) {

@@ -1,4 +1,4 @@
-import { TYPES, WEAPONS, ORDER, STEP, START_LIVES, BONUS_EVERY, SPEED, W, H } from './config.js';
+import { TYPES, ORDER, STEP, START_LIVES, BONUS_EVERY, SPEED, W, H } from './config.js';
 import { LEVELS, ZONE_OF, ZONE_RANGE } from './levels.js';
 import { World } from './world.js';
 import { Stage, fit } from './stage.js';
@@ -556,18 +556,17 @@ $('levelGrid').addEventListener('click', (e) => {
   if (b && !b.disabled) { audio.unlock(); audio.play('click'); startRun(Number(b.dataset.n)); }
 });
 const MOVE = { [SPEED.fixed]: '固定', [SPEED.slow]: '緩慢', [SPEED.fast]: '快速' };
-const ARM = { shell: '砲彈', rocket: '火箭', lance: '火箭' };
 const pips = (n, of) => `<span class="pips">${Array.from({ length: of }, (_, i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('')}</span>`;
 on('btnCodex', () => {
   const list = $('codexList'), all = location.hash === '#all';
   const known = (k) => k === 'player' || all || save.seen.includes(k) || LEVELS.slice(0, unlocked()).some((l) => l.map.join('').includes(k));
   list.replaceChildren();
   for (const k of ['player', ...ORDER]) {
-    const t = TYPES[k], wp = WEAPONS[t.weapon], li = document.createElement('li'), d = document.createElement('div');
+    const t = TYPES[k], wp = t.gun, li = document.createElement('li'), d = document.createElement('div');
     if (known(k)) {
       d.innerHTML = `<b>${t.name}${t.stealth ? '<em>隱形</em>' : ''}</b><dl>`
         + `<dt>移動</dt><dd>${pips(Object.values(SPEED).indexOf(t.speed), 2)}<small>${MOVE[t.speed]}</small></dd>`
-        + `<dt>彈速</dt><dd>${pips(wp.speed >= 400 ? 2 : 1, 2)}<small>${ARM[t.weapon]}</small></dd>`
+        + `<dt>彈速</dt><dd>${pips(wp.speed >= 400 ? 2 : 1, 2)}<small>${wp.look === 'rocket' ? '火箭' : '砲彈'}</small></dd>`
         + `<dt>彈數</dt><dd>${pips(t.max, 5)}</dd>`
         + `<dt>反彈</dt><dd>${pips(wp.bounces, 2)}</dd>`
         + `<dt>地雷</dt><dd>${pips(t.mines, 5)}</dd></dl>`;
