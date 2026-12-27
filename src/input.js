@@ -48,15 +48,21 @@ export function createInput(canvas, stickEl) {
     if (!touchMode) { touchMode = true; listeners.touch.forEach((f) => f(true)); }
     if (!api.active) return;
     const x = e.clientX, y = e.clientY;
-    if (stick.id === null && inZone(zoneL, x, y)) {
+    const startL = () => {
       Object.assign(stick, { id: e.pointerId, ox: x, oy: y, x: 0, y: 0 });
       stickEl.style.left = `${x}px`; stickEl.style.top = `${y}px`;
       stickEl.classList.add('on'); zoneL.classList.add('busy');
-    } else if (api.twin && rs.id === null && inZone(zoneR, x, y)) {
+    };
+    const startR = () => {
       Object.assign(rs, { id: e.pointerId, ox: x, oy: y, x: 0, y: 0 });
       stickR.style.left = `${x}px`; stickR.style.top = `${y}px`;
       stickR.classList.add('on'); zoneR.classList.add('busy');
-    } else {
+    };
+    if (api.twin) {
+      if (x < innerWidth / 2) { if (stick.id === null) startL(); }
+      else if (rs.id === null) startR();
+    } else if (stick.id === null && inZone(zoneL, x, y)) startL();
+    else {
       aims.delete(e.pointerId);
       aims.set(e.pointerId, { id: e.pointerId, x: e.clientX, y: e.clientY });
     }
