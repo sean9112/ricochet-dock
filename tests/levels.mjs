@@ -1,4 +1,3 @@
-import assert from 'node:assert/strict';
 import { LEVELS } from '../src/levels.js';
 import { World } from '../src/world.js';
 import { COLS, ROWS, CELL } from '../src/config.js';

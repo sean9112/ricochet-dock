@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { LEVELS } from '../src/levels.js';
 import { World, FLOOR } from '../src/world.js';
-import { CELL, COLS, ROWS, STEP } from '../src/config.js';
+import { CELL, STEP } from '../src/config.js';
 import { seeded } from '../src/util.js';
 
 const rows = [];

@@ -1,6 +1,6 @@
-import { CELL, COLS, W, H, WEAPONS, ZONES, BLAST_R } from './config.js';
+import { CELL, COLS, W, H, WEAPONS, ZONES, BLAST_R, MUZZLE } from './config.js';
 import { TankSprite, LIFT, TURRET_LIFT, layer, INK, TAU } from './sprites.js';
-import { bandOf, hintImage, EDGE, BH, WALL_Z, CRATE_Z, BZ, MX, MT, MB, lampSpots, bollardSpots, packWalls, crateImages, crateShadow, bakeGround, caustics, seaGradient, boatImage, buoyImage, shipImage, koiImage, sparkleImage, mineImage, bulletImage, fxTextures } from './bake.js';
+import { bandOf, hintImage, EDGE, BH, WALL_Z, CRATE_Z, BZ, MX, MT, MB, lampSpots, bollardSpots, packWalls, crateImage, crateShadow, bakeGround, caustics, seaGradient, boatImage, buoyImage, shipImage, koiImage, sparkleImage, mineImage, bulletImage, fxTextures } from './bake.js';
 import { Effects, teamColor, hexNum } from './effects.js';
 
 const P = window.Phaser;
@@ -191,10 +191,8 @@ export class Stage extends P.Scene {
     const tag = `t-${kind}-${this.px.toFixed(2)}`;
     if (!this.made.has(tag)) {
       const s = new TankSprite(kind, this.px * 1.15);
-      ['hull0', 'hull1', 'turret', 'hullMask', 'turretMask', 'white0', 'white1'].forEach((k, i) => {
-        const c = [s.hull[0], s.hull[1], s.turret, s.hullMask, s.turretMask, s.white[0], s.white[1]][i];
-        this.tex(`${tag}-${k}`, c);
-      });
+      const parts = { hull0: s.hull[0], hull1: s.hull[1], turret: s.turret, hullMask: s.hullMask, turretMask: s.turretMask };
+      for (const [k, c] of Object.entries(parts)) this.tex(`${tag}-${k}`, c);
       this.made.set(tag, s.size);
     }
     return { tag, size: this.made.get(tag) };
@@ -259,7 +257,7 @@ export class Stage extends P.Scene {
     const g = `g${this.gen}-`, px = this.px, z = this.zone;
     const fine = Math.min(px, 2.5);
     const pieces = packWalls(world, this.number, fine, z);
-    const base = bakeGround(world, z, this.zoneIndex, this.number, pieces, Math.min(px, 2));
+    const base = bakeGround(world, z, this.number, pieces, Math.min(px, 2));
     const add = (o) => { this.objs.push(o); return o; };
     this.tex(g + 'sea', seaGradient(z));
     this.sea.setTexture(g + 'sea');
@@ -273,17 +271,16 @@ export class Stage extends P.Scene {
     this.makeDrift(z);
     add(this.add.image(-EDGE - 2, H - BH + 2, this.tex(g + 'front', base.front)).setOrigin(0).setDisplaySize(W + EDGE * 2 + 4, EDGE + BH + 6).setDepth(1000));
     pieces.forEach((k, i) => add(this.add.image(k.x, k.y - WALL_Z, this.tex(`${g}wall${i}`, k.img)).setOrigin(0).setDisplaySize(k.w, k.h + WALL_Z).setDepth(k.y + k.h)));
-    const [c0, c1] = crateImages(fine, z);
-    this.tex(g + 'crate0', c0); this.tex(g + 'crate1', c1);
+    this.tex(g + 'crate', crateImage(fine, z));
     this.tex(g + 'crateShadow', crateShadow(z, px));
-    for (const i of world.crates.keys()) {
+    for (const i of world.crates) {
       const x = (i % COLS) * CELL, y = Math.floor(i / COLS) * CELL;
       const sh = add(this.add.image(x, y, g + 'crateShadow').setOrigin(0).setDisplaySize(CELL + 30, CELL + 30).setDepth(-850));
-      const im = add(this.add.image(x, y - CRATE_Z, g + 'crate0').setOrigin(0).setDisplaySize(CELL, CELL + CRATE_Z).setDepth(y + CELL));
-      this.crateImgs.set(i, [im, sh, 2]);
+      const im = add(this.add.image(x, y - CRATE_Z, g + 'crate').setOrigin(0).setDisplaySize(CELL, CELL + CRATE_Z).setDepth(y + CELL));
+      this.crateImgs.set(i, [im, sh]);
     }
     this.tex(g + 'mine', mineImage(px));
-    for (const look of ['shell', 'rocket', 'heavy']) for (const team of [0, 1]) this.tex(`${g}b-${look}-${team}`, bulletImage(look, team, px));
+    for (const look of ['shell', 'rocket']) for (const team of [0, 1]) this.tex(`${g}b-${look}-${team}`, bulletImage(look, team, px));
     this.tex(g + 'you', this.youImage(px));
     for (const t of world.tanks) this.tankView(t);
     this.lamps = lampSpots().map(([x, y]) => (y < H ? [x, y - BH + 4 - 13.5] : [x, H - 8.5]));
@@ -303,14 +300,14 @@ export class Stage extends P.Scene {
     const { tag, size } = this.sprite(t.kind);
     const img = (k) => this.add.image(0, 0, `${tag}-${k}`).setDisplaySize(size, size);
     const masks = [0, 1.25, 2.5, 3.75].map((z) => img('hullMask').setY(-z));
-    const hull = img('hull0').setY(-LIFT), hullW = img('white0').setY(-LIFT).setVisible(false);
+    const hull = img('hull0').setY(-LIFT);
     const tMasks = [0, 1.5].map((z) => img('turretMask').setY(-z));
-    const turret = img('turret').setY(-TURRET_LIFT), turretW = img('white1').setY(-TURRET_LIFT).setVisible(false);
-    const top = this.add.container(0, -LIFT, [...tMasks, turret, turretW]);
-    const box = this.add.container(t.x, t.y, [...masks, hull, hullW, top]);
+    const turret = img('turret').setY(-TURRET_LIFT);
+    const top = this.add.container(0, -LIFT, [...tMasks, turret]);
+    const box = this.add.container(t.x, t.y, [...masks, hull, top]);
     const shadow = this.add.image(0, 0, 'tankShadow').setDisplaySize(36, 30).setTint(hexNum(this.zone.shadowC)).setDepth(-800);
     this.objs.push(box, shadow);
-    this.tankViews.set(t, { box, masks, hull, hullW, top, tMasks, turret, turretW, shadow, tag });
+    this.tankViews.set(t, { box, masks, hull, top, tMasks, turret, shadow, tag });
   }
 
   place() {
@@ -344,7 +341,7 @@ export class Stage extends P.Scene {
     this.fx.event(ev);
     const d = this.decals, k = DECAL_K;
     if (ev.e === 'kill' || ev.e === 'blast') {
-      const m = ev.big ? 1.6 : ev.e === 'blast' ? 1.2 : 1;
+      const m = ev.e === 'blast' ? 1.2 : 1;
       for (let i = 0; i < 6; i++) {
         const x = ev.x + (Math.random() - 0.5) * 26 * m, y = ev.y + (Math.random() - 0.5) * 20 * m, r = (14 + Math.random() * 16) * m;
         d.stamp('scorch', undefined, x * k, y * k, { scale: (r * 2 * k) / 64, alpha: 0.75, tint: 0x3b3570 });
@@ -389,9 +386,9 @@ export class Stage extends P.Scene {
     for (const t of this.waterTiles) t.setTilePosition(t.x - (now * 9) % 256, t.y - (now * 4) % 256);
 
     for (const [i, v] of this.crateImgs) {
-      const hp = w.crates.get(i);
-      if (hp === undefined) { v[0].destroy(); v[1].destroy(); this.crateImgs.delete(i); continue; }
-      if (hp !== v[2]) { v[2] = hp; v[0].setTexture(hp < 2 ? g + 'crate1' : g + 'crate0'); }
+      if (w.crates.has(i)) continue;
+      for (const o of v) { o.destroy(); this.objs = this.objs.filter((x) => x !== o); }
+      this.crateImgs.delete(i);
     }
 
     const [sx, sy] = z.shadow;
@@ -403,11 +400,9 @@ export class Stage extends P.Scene {
       v.box.setPosition(t.x, t.y).setDepth(t.y + 2).setVisible(vis > 0.01).setAlpha(vis);
       for (const m of v.masks) m.setRotation(t.hull);
       v.hull.setRotation(t.hull).setTexture(`${v.tag}-hull${Math.floor(t.dist / 3) % 2}`);
-      v.hullW.setRotation(t.hull).setVisible(t.flash > 0).setAlpha(t.flash);
       v.top.setPosition(-kx, -LIFT - ky);
       for (const m of v.tMasks) m.setRotation(t.turret);
       v.turret.setRotation(t.turret);
-      v.turretW.setRotation(t.turret).setVisible(t.flash > 0).setAlpha(t.flash);
       v.shadow.setPosition(t.x + sx * 0.45, t.y + sy * 0.45).setRotation(t.hull).setAlpha(z.shadowA * 0.9 * vis).setVisible(vis > 0.01);
     }
     for (const t of w.tanks) if (!this.tankViews.has(t)) this.tankView(t);
@@ -426,17 +421,16 @@ export class Stage extends P.Scene {
       for (let i = 1; i < tr.length; i++) {
         const k = i / tr.length, [x0, y0] = tr[i - 1], [x1, y1] = tr[i];
         if (Math.hypot(x1 - x0, y1 - y0) > 40) continue;
-        tg.lineStyle((big ? 7 : 5) * k, b.look === 'heavy' ? 0xff7ae0 : tc.trail, k * 0.7);
+        tg.lineStyle((big ? 7 : 5) * k, tc.trail, k * 0.7);
         tg.lineBetween(x0, y0, x1, y1);
       }
       const ang = Math.atan2(b.dy, b.dx);
-      const pulse = b.look === 'heavy' ? 1 + Math.sin(this.time0 * 30) * 0.08 : 1;
-      this.bulletPool.get(`${g}b-${b.look}-${b.team ? 1 : 0}`).setPosition(b.x, y).setRotation(ang).setScale(pulse / this.px).setDepth(b.y + 6);
+      this.bulletPool.get(`${g}b-${b.look}-${b.team ? 1 : 0}`).setPosition(b.x, y).setRotation(ang).setScale(1 / this.px).setDepth(b.y + 6);
       if (b.look === 'rocket') {
         this.flames.get().setOrigin(0.125, 0.5).setPosition(b.x - b.dx * 6, y - b.dy * 6).setRotation(ang + Math.PI).setScale(0.2 + Math.random() * 0.12, 0.24).setTint(0xffc94a).setDepth(b.y + 5.9);
       }
       const gs = big ? 56 : 34;
-      this.glows.get().setPosition(b.x, y).setScale(gs / 128).setTint(b.look === 'heavy' ? 0xff4fd8 : tc.glow).setAlpha(0.9);
+      this.glows.get().setPosition(b.x, y).setScale(gs / 128).setTint(tc.glow).setAlpha(0.9);
     }
 
     const mg = this.mineG.clear(), p = w.player;
@@ -499,7 +493,7 @@ export class Stage extends P.Scene {
     if (!aim) return;
     const { x, y, guide, left, max, cursor } = aim;
     const wp = WEAPONS[p.type.weapon], ang = Math.atan2(y - p.y, x - p.x);
-    const block = p && p.alive && w.cast(p.x, p.y, Math.cos(ang), Math.sin(ang), p.type.muzzle || 22, wp.r);
+    const block = p && p.alive && w.cast(p.x, p.y, Math.cos(ang), Math.sin(ang), MUZZLE, wp.r);
     if (block) {
       const bx = p.x + Math.cos(ang) * block.t, by = p.y + Math.sin(ang) * block.t - BZ;
       g.lineStyle(5, 0x16161f, 0.7); g.lineBetween(bx - 5, by - 5, bx + 5, by + 5); g.lineBetween(bx + 5, by - 5, bx - 5, by + 5);

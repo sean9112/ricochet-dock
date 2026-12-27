@@ -3,22 +3,23 @@ export const COLS = 21;
 export const ROWS = 13;
 export const W = COLS * CELL;
 export const H = ROWS * CELL;
-export const TANK_R = 14;
+const TANK_R = 14;
 export const STEP = 1 / 120;
 export const START_LIVES = 3;
 export const BONUS_EVERY = 5;
 export const BLAST_R = 92;
+export const MUZZLE = 22;
 
 export const WEAPONS = {
-  shell: { speed: 245, bounces: 1, r: 4, crate: 1, look: 'shell' },
-  rocket: { speed: 450, bounces: 0, r: 4.5, crate: 2, look: 'rocket' },
-  lance: { speed: 450, bounces: 2, r: 4.5, crate: 2, look: 'rocket' },
+  shell: { speed: 245, bounces: 1, r: 4, look: 'shell' },
+  rocket: { speed: 450, bounces: 0, r: 4.5, look: 'rocket' },
+  lance: { speed: 450, bounces: 2, r: 4.5, look: 'rocket' },
 };
 
 export const SPEED = { fixed: 0, slow: 50, mid: 100, fast: 150 };
 const dodgeOf = (speed) => ({ 0: 0, 50: 0.3, 100: 0.6, 150: 0.9 })[speed];
 const AI = { think: 0.1, grace: 0.9, cool: 0.14, err: 0.02, lead: 0.8, bank: 40, keep: 6, los: 0, wander: 3, turret: 4, mines: 0 };
-const tank = (o) => ({ r: TANK_R, hp: 1, ...AI, dodge: dodgeOf(o.speed), ...o });
+const tank = (o) => ({ r: TANK_R, ...AI, dodge: dodgeOf(o.speed), ...o });
 
 export const TYPES = {
   player: tank({

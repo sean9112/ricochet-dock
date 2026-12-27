@@ -87,11 +87,6 @@ const SOUNDS = {
     hiss({ f0: 500, f1: 3200, q: 1.4, dur: 0.32, vol: 0.38 * q, pan: p, attack: 0.02, send: 0.25 });
     hiss({ type: 'highpass', f0: 3000, dur: 0.12, vol: 0.12 * q, pan: p });
   },
-  heavy(p, q) {
-    tone({ f0: v(120), f1: 32, dur: 0.35, vol: 0.7 * q, pan: p, drive: true });
-    hiss({ type: 'lowpass', f0: 1600, f1: 120, dur: 0.45, vol: 0.5 * q, pan: p, send: 0.3 });
-    tone({ type: 'triangle', f0: 620, f1: 300, dur: 0.15, vol: 0.12 * q, pan: p });
-  },
   bounce(p, q, h = 0.5) {
     const f = 1100 + h * 1300;
     tone({ f0: v(f, 0.03), dur: 0.14, vol: 0.18 * q, pan: p, send: 0.35 });
@@ -123,13 +118,6 @@ const SOUNDS = {
     hiss({ type: 'highpass', f0: 1800, dur: 0.06, vol: 0.45 * q, pan: p });
     for (let i = 0; i < 7; i++) hiss({ f0: v(1800, 0.4), q: 2, t: 0.08 + R() * 0.6 * k, dur: 0.03, vol: (0.12 + R() * 0.1) * q, pan: p + (R() - 0.5) * 0.6 });
   },
-  hit(p, q) {
-    tone({ f0: v(520), dur: 0.45, vol: 0.2 * q, pan: p, send: 0.45 });
-    tone({ f0: v(1340), dur: 0.28, vol: 0.12 * q, pan: p, send: 0.35 });
-    tone({ f0: v(2210), dur: 0.16, vol: 0.08 * q, pan: p });
-    hiss({ f0: 2500, f1: 800, dur: 0.12, vol: 0.35 * q, pan: p });
-    tone({ f0: 160, f1: 50, dur: 0.18, vol: 0.4 * q, pan: p, drive: true });
-  },
   mine(p, q) {
     tone({ type: 'triangle', f0: 170, f1: 90, dur: 0.1, vol: 0.35 * q, pan: p });
     hiss({ f0: 500, q: 2, dur: 0.05, vol: 0.25 * q, pan: p });
@@ -140,14 +128,6 @@ const SOUNDS = {
   blocked(p, q) { hiss({ type: 'lowpass', f0: 600, f1: 200, dur: 0.07, vol: 0.3 * q, pan: p }); tone({ f0: 120, f1: 70, dur: 0.06, vol: 0.25 * q, pan: p }); },
   click() { tone({ type: 'triangle', f0: 880, f1: 1320, dur: 0.05, vol: 0.12 }); },
   back() { tone({ type: 'triangle', f0: 990, f1: 660, dur: 0.06, vol: 0.1 }); },
-  tick() { tone({ type: 'square', f0: 660, dur: 0.07, vol: 0.08 }); tone({ f0: 1320, dur: 0.05, vol: 0.05 }); },
-  go() { for (const [i, f] of [523, 659, 784].entries()) tone({ type: 'square', f0: f, t: i * 0.01, dur: 0.3, vol: 0.06, send: 0.3 }); tone({ f0: 1046, dur: 0.4, vol: 0.06, send: 0.4 }); },
-  start() { brass([[0, 392], [0.12, 523], [0.24, 659], [0.36, 784, 0.6]], 0.075); },
-  clear() {
-    brass([[0, 523], [0.09, 659], [0.18, 784], [0.27, 1046, 0.7]], 0.08);
-    for (const f of [523, 659, 784, 1046]) tone({ type: 'triangle', f0: f, t: 0.27, dur: 1, vol: 0.04, send: 0.5 });
-    for (let i = 0; i < 6; i++) tone({ f0: 2093 * (1 + i * 0.25), t: 0.35 + i * 0.05, dur: 0.3, vol: 0.03, send: 0.6 });
-  },
   lose() {
     brass([[0, 392], [0.18, 370], [0.36, 349], [0.54, 294, 0.8]], 0.07);
     tone({ f0: 90, f1: 40, t: 0.54, dur: 0.6, vol: 0.4, drive: true });

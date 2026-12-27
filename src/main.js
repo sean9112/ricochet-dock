@@ -1,7 +1,8 @@
-import { TYPES, WEAPONS, ORDER, STEP, START_LIVES, BONUS_EVERY, W, H } from './config.js';
+import { TYPES, WEAPONS, ORDER, STEP, START_LIVES, BONUS_EVERY, SPEED, W, H } from './config.js';
 import { LEVELS, ZONE_OF, ZONE_RANGE } from './levels.js';
 import { World } from './world.js';
 import { Stage, fit } from './stage.js';
+import { HINT_TEXT } from './bake.js';
 import { createInput } from './input.js';
 import { audio } from './audio.js';
 import { portrait } from './sprites.js';
@@ -114,7 +115,6 @@ function remember(retry) {
   if (!retry && CHECK(run.level) === run.level) save.run = { level: run.level, lives: run.lives };
   store();
 }
-
 
 function beginLevel(retry = false) {
   const n = run.level, lv = LEVELS[n];
@@ -289,13 +289,11 @@ function events(w, quiet) {
       case 'pop': audio.play('pop', pp, 0.7 * near); break;
       case 'blocked': audio.play('blocked', pp, ev.team ? 0.4 : 0.9); break;
       case 'clash': audio.play('clash', pp, 1); break;
-      case 'crate': audio.play('crate', pp, near); break;
       case 'crateBreak': audio.play('crateBreak', pp, 1); break;
       case 'empty': if (ev.team === 0) audio.play('empty'); break;
       case 'mine': audio.play('mine', pp, near); break;
       case 'fuse': audio.play('fuse', pp, 1); break;
       case 'blast': audio.play('explode', pp, 1, true); break;
-      case 'hit': audio.play('hit', pp, 1); if (ev.by === p) run.hits++; hud(true); break;
       case 'kill':
         audio.play('explode', pp, 1);
         if (ev.tank.team === 1 && phase === 'fight' && p.alive) {
@@ -557,7 +555,7 @@ $('levelGrid').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (b && !b.disabled) { audio.unlock(); audio.play('click'); startRun(Number(b.dataset.n)); }
 });
-const MOVE = { 0: '固定', 50: '緩慢', 100: '中速', 150: '快速' };
+const MOVE = { [SPEED.fixed]: '固定', [SPEED.slow]: '緩慢', [SPEED.mid]: '中速', [SPEED.fast]: '快速' };
 const ARM = { shell: '砲彈', rocket: '火箭', lance: '火箭' };
 const pips = (n, of) => `<span class="pips">${Array.from({ length: of }, (_, i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('')}</span>`;
 on('btnCodex', () => {
@@ -568,7 +566,7 @@ on('btnCodex', () => {
     const t = TYPES[k], wp = WEAPONS[t.weapon], li = document.createElement('li'), d = document.createElement('div');
     if (known(k)) {
       d.innerHTML = `<b>${t.name}${t.stealth ? '<em>隱形</em>' : ''}</b><dl>`
-        + `<dt>移動</dt><dd>${pips([0, 50, 100, 150].indexOf(t.speed), 3)}<small>${MOVE[t.speed]}</small></dd>`
+        + `<dt>移動</dt><dd>${pips(Object.values(SPEED).indexOf(t.speed), 3)}<small>${MOVE[t.speed]}</small></dd>`
         + `<dt>彈速</dt><dd>${pips(wp.speed >= 400 ? 2 : 1, 2)}<small>${ARM[t.weapon]}</small></dd>`
         + `<dt>彈數</dt><dd>${pips(t.max, 5)}</dd>`
         + `<dt>反彈</dt><dd>${pips(wp.bounces, 2)}</dd>`
@@ -603,10 +601,9 @@ function boot(scene) {
 
 audio.prepare();
 
-const FONT_TEXT = '跳彈碼頭你0123456789桃空若霞雪晴夕楓暮橙紫星月夜螢河雲';
 let fontsReady = false;
 const fontWait = document.fonts
-  ? Promise.all(['900 40px "Noto Sans TC"'].map((f) => document.fonts.load(f, FONT_TEXT))).then(() => { fontsReady = true; }, () => {})
+  ? Promise.all(['900 40px "Noto Sans TC"'].map((f) => document.fonts.load(f, HINT_TEXT))).then(() => { fontsReady = true; }, () => {})
   : Promise.resolve();
 Promise.race([fontWait, new Promise((r) => setTimeout(r, 600))]).then(() => {
   const { cw, ch } = size();

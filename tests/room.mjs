@@ -67,7 +67,7 @@ const duo = () => [0, 0, 1, 1].map((team, i) => ({ id: 'p' + i, team, bot: false
   m.control('p2', { x: -5, y: 0 });
   run(0.5);
   assert.ok(x - b.x > 20 && x - b.x <= TYPES.player.speed * 0.5 + 1, '移動量不能超過上限');
-  w.damage(b, a, 9, null);
+  w.kill(b, a);
   m.score[0] = 2; m.step(1 / 120);
   assert.ok(m.over && m.winner === 0, '達標結束');
 }

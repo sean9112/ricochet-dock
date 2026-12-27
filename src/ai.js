@@ -1,4 +1,4 @@
-import { CELL, COLS, WEAPONS, BLAST_R } from './config.js';
+import { CELL, COLS, WEAPONS, BLAST_R, MUZZLE } from './config.js';
 import { wrap, turnTo } from './util.js';
 
 const TAU = Math.PI * 2, N = 360;
@@ -52,18 +52,21 @@ function leadPoint(t, tgt, speed, lead) {
   return [px, py];
 }
 
+function closest(s, tgt, wp, lead) {
+  let px = tgt.x, py = tgt.y, along = 0;
+  for (let i = 0; i < 2; i++) {
+    along = Math.max(0, Math.min(s.d, (px - s.x) * s.dx + (py - s.y) * s.dy));
+    const T = (s.len + along) / wp.speed * lead;
+    px = tgt.x + tgt.vx * T; py = tgt.y + tgt.vy * T;
+  }
+  return [Math.hypot(s.x + s.dx * along - px, s.y + s.dy * along - py), along];
+}
+
 function missOf(w, t, ang, tgt, wp, lead) {
-  const segs = w.trace(t.x, t.y, ang, wp.bounces, 4000, wp.r);
   let best = Infinity;
-  for (const s of segs) {
-    let px = tgt.x, py = tgt.y, along = 0;
-    for (let i = 0; i < 2; i++) {
-      along = Math.max(0, Math.min(s.d, (px - s.x) * s.dx + (py - s.y) * s.dy));
-      const T = (s.len + along) / wp.speed * lead;
-      px = tgt.x + tgt.vx * T; py = tgt.y + tgt.vy * T;
-    }
-    best = Math.min(best, Math.hypot(s.x + s.dx * along - px, s.y + s.dy * along - py));
-    if (best < tgt.hitR) break;
+  for (const s of w.trace(t.x, t.y, ang, wp.bounces, 4000, wp.r)) {
+    best = Math.min(best, closest(s, tgt, wp, lead)[0]);
+    if (best < tgt.r) break;
   }
   return best;
 }
@@ -113,21 +116,13 @@ function planShot(w, t, tgt, old) {
   return { ang: (lo + hi) / 2, bank: true };
 }
 
-export function judge(w, t, ang, tgt, wp, lead, slack = 0) {
-  const muzzle = t.type.muzzle || 22;
+function judge(w, t, ang, tgt, wp, lead, slack = 0) {
   const segs = w.trace(t.x, t.y, ang, wp.bounces, 4000, wp.r);
-  if (segs[0].d < muzzle + 2) return 0;
+  if (segs[0].d < MUZZLE + 2) return 0;
   let first = 0;
-  for (let k = 0; k < segs.length; k++) {
-    const s = segs[k];
-    let px = tgt.x, py = tgt.y, along = 0;
-    for (let i = 0; i < 2; i++) {
-      along = Math.max(0, Math.min(s.d, (px - s.x) * s.dx + (py - s.y) * s.dy));
-      const T = (s.len + along) / wp.speed * lead;
-      px = tgt.x + tgt.vx * T; py = tgt.y + tgt.vy * T;
-    }
-    const hit = Math.hypot(s.x + s.dx * along - px, s.y + s.dy * along - py) < tgt.hitR + wp.r + 1 + slack;
-    if (hit && !first) first = s.len + along;
+  for (const s of segs) {
+    const [miss, along] = closest(s, tgt, wp, lead);
+    if (miss < tgt.r + wp.r + 1 + slack) { first = s.len + along; break; }
   }
   if (!first) return 0;
   for (let k = 0; k < segs.length; k++) {
@@ -137,7 +132,7 @@ export function judge(w, t, ang, tgt, wp, lead, slack = 0) {
       for (const T of [0, 0.4, 0.8]) {
         const ox = o.x + o.vx * T, oy = o.y + o.vy * T;
         const q = Math.max(0, Math.min(s.d, (ox - s.x) * s.dx + (oy - s.y) * s.dy));
-        if (Math.hypot(s.x + s.dx * q - ox, s.y + s.dy * q - oy) < o.hitR + wp.r + 12) return 0;
+        if (Math.hypot(s.x + s.dx * q - ox, s.y + s.dy * q - oy) < o.r + wp.r + 12) return 0;
       }
     }
     for (const m of w.mines) {
@@ -193,7 +188,7 @@ function lay(w, t, tgt, dt) {
   if (w.tanks.some((o) => o.alive && o !== t && o.team === t.team && Math.hypot(o.x - t.x, o.y - t.y) < BLAST_R + 40)) return;
   const cx = Math.floor(t.x / CELL), cy = Math.floor(t.y / CELL);
   const walls = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([x, y]) => !w.open(cx + x, cy + y)).length;
-  const crate = [...w.crates.keys()].some((i) => Math.hypot(((i % COLS) + 0.5) * CELL - t.x, (Math.floor(i / COLS) + 0.5) * CELL - t.y) < BLAST_R);
+  const crate = [...w.crates].some((i) => Math.hypot(((i % COLS) + 0.5) * CELL - t.x, (Math.floor(i / COLS) + 0.5) * CELL - t.y) < BLAST_R);
   let want = ty.layer ? 0.4 : 0.04;
   if (walls >= 2) want += 0.35;
   if (crate) want += ty.layer ? 0.5 : 0.2;

@@ -23,7 +23,7 @@ export function random(seed) {
 const hex = (c) => { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
 const css = ([r, g, b], a = 1) => `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${a})`;
 export const mix = (a, b, k) => { const x = hex(a), y = hex(b); return css(x.map((v, i) => v + (y[i] - v) * k)); };
-export const shade = (c, k) => (k >= 0 ? mix(c, '#ffffff', k) : mix(c, '#000000', -k));
+const shade = (c, k) => (k >= 0 ? mix(c, '#ffffff', k) : mix(c, '#000000', -k));
 export const alpha = (c, a) => css(hex(c), a);
 
 export function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
@@ -82,21 +82,19 @@ function barrel(g, x0, x1, w, color, y = 0) {
   g.fillStyle = shade(color, -0.25); rr(g, x1 - 2.6, y - w / 2 - 0.6, 2.6, w + 1.2, 0.8); g.fill();
 }
 
-const MODELS = {
-  standard: {
-    hull(g, t, phase) {
-      treads(g, 16, 11.5, 7.5, phase);
-      body(g, () => rr(g, -14.5, -9.5, 29, 19, 4), t.body, t.dark);
-      g.fillStyle = 'rgba(0,0,0,.22)'; for (let y = -5; y <= 5; y += 2.5) g.fillRect(-12, y - 0.5, 5, 1);
-      g.fillStyle = t.accent; rr(g, 7.5, -8, 3, 16, 1); g.fill();
-      g.fillStyle = '#fff6c9'; disc(g, 13.2, -6.2, 1.3); disc(g, 13.2, 6.2, 1.3);
-    },
-    turret(g, t) {
-      barrel(g, 4, 23, 5.2, shade(t.dark, 0.15));
-      body(g, () => { g.beginPath(); g.ellipse(-1, 0, 9.5, 8.5, 0, 0, TAU); }, t.body, t.dark);
-      g.fillStyle = 'rgba(0,0,0,.25)'; disc(g, -3, -1, 3.2);
-      g.fillStyle = t.accent; disc(g, -3.4, -1.4, 2.2);
-    },
+const STANDARD = {
+  hull(g, t, phase) {
+    treads(g, 16, 11.5, 7.5, phase);
+    body(g, () => rr(g, -14.5, -9.5, 29, 19, 4), t.body, t.dark);
+    g.fillStyle = 'rgba(0,0,0,.22)'; for (let y = -5; y <= 5; y += 2.5) g.fillRect(-12, y - 0.5, 5, 1);
+    g.fillStyle = t.accent; rr(g, 7.5, -8, 3, 16, 1); g.fill();
+    g.fillStyle = '#fff6c9'; disc(g, 13.2, -6.2, 1.3); disc(g, 13.2, 6.2, 1.3);
+  },
+  turret(g, t) {
+    barrel(g, 4, 23, 5.2, shade(t.dark, 0.15));
+    body(g, () => { g.beginPath(); g.ellipse(-1, 0, 9.5, 8.5, 0, 0, TAU); }, t.body, t.dark);
+    g.fillStyle = 'rgba(0,0,0,.25)'; disc(g, -3, -1, 3.2);
+    g.fillStyle = t.accent; disc(g, -3.4, -1.4, 2.2);
   },
 };
 
@@ -134,7 +132,7 @@ const MAKERS = {
       g.fillStyle = t.accent; disc(g, -0.6, -0.6, 3.2);
     },
   },
-  2: MODELS.standard,
+  2: STANDARD,
   3: {
     hull(g, t, phase) {
       treads(g, 15, 10.5, 6.5, phase);
@@ -251,12 +249,11 @@ export class TankSprite {
     this.type = TYPES[kind];
     this.px = Math.min(px, 4);
     this.size = S;
-    const m = MAKERS[kind] || MODELS.standard;
+    const m = MAKERS[kind];
     this.hull = [0, 1].map((ph) => this.paint((g) => m.hull(g, this.type, ph)));
     this.turret = this.paint((g) => m.turret(g, this.type));
     this.hullMask = this.mask(this.hull[0]);
     this.turretMask = this.mask(this.turret);
-    this.white = [this.whiten(this.hull[0]), this.whiten(this.turret)];
   }
 
   paint(fn) {
@@ -277,21 +274,11 @@ export class TankSprite {
     return c;
   }
 
-  whiten(img) {
-    const c = document.createElement('canvas');
-    c.width = img.width; c.height = img.height;
-    const g = c.getContext('2d');
-    g.drawImage(img, 0, 0);
-    g.globalCompositeOperation = 'source-in';
-    g.fillStyle = '#ffffff';
-    g.fillRect(0, 0, c.width, c.height);
-    return c;
-  }
 }
 
 export const LIFT = 5, TURRET_LIFT = 3;
 
-export function drawTank(g, spr, t) {
+function drawTank(g, spr, t) {
   const s = spr.size, h = s / 2, tf = Math.floor(t.dist / 3) % 2;
   const kx = Math.cos(t.turret) * t.recoil * 3, ky = Math.sin(t.turret) * t.recoil * 3;
   g.save();
@@ -299,13 +286,11 @@ export function drawTank(g, spr, t) {
   for (let z = 0; z < LIFT; z += 1.25) { g.save(); g.translate(0, -z); g.rotate(t.hull); g.drawImage(spr.hullMask, -h, -h, s, s); g.restore(); }
   g.save(); g.translate(0, -LIFT); g.rotate(t.hull);
   g.drawImage(spr.hull[tf], -h, -h, s, s);
-  if (t.flash > 0) { g.globalAlpha = t.flash; g.drawImage(spr.white[0], -h, -h, s, s); g.globalAlpha = 1; }
   g.restore();
   g.translate(-kx, -LIFT - ky);
   for (let z = 0; z < TURRET_LIFT; z += 1.5) { g.save(); g.translate(0, -z); g.rotate(t.turret); g.drawImage(spr.turretMask, -h, -h, s, s); g.restore(); }
   g.translate(0, -TURRET_LIFT); g.rotate(t.turret);
   g.drawImage(spr.turret, -h, -h, s, s);
-  if (t.flash > 0) { g.globalAlpha = t.flash; g.drawImage(spr.white[1], -h, -h, s, s); g.globalAlpha = 1; }
   g.restore();
 }
 
@@ -339,7 +324,7 @@ export function drawContainer(g, w, h, z, no, skin) {
   }
 }
 
-export function drawCrate(g, s, z, hurt, skin) {
+export function drawCrate(g, s, z, skin) {
   const m = 3, w = s - m * 2, [lite, mid, deep] = skin.wood;
   g.save(); g.translate(m, m);
   g.fillStyle = alpha(INK, 0.85); rr(g, -1, -z - 1, w + 2, w + z + 2, 3.5); g.fill();
@@ -352,13 +337,6 @@ export function drawCrate(g, s, z, hurt, skin) {
   g.strokeStyle = deep; g.lineWidth = 3; g.beginPath(); g.roundRect(2, -z + 2, w - 4, w - 4, 2); g.stroke();
   g.lineCap = 'round'; g.beginPath(); g.moveTo(4.5, -z + 4.5); g.lineTo(w - 4.5, w - z - 4.5); g.stroke();
   g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 1; g.beginPath(); g.moveTo(1.5, w - z - 4); g.lineTo(1.5, -z + 3); g.quadraticCurveTo(1.5, -z + 1.5, 3, -z + 1.5); g.lineTo(w - 3, -z + 1.5); g.stroke();
-  if (hurt) {
-    g.strokeStyle = INK; g.lineWidth = 1.2; g.lineJoin = 'round'; g.globalAlpha = 0.7;
-    for (const l of [[[w * 0.3, 0], [w * 0.42, w * 0.3], [w * 0.34, w * 0.5], [w * 0.5, w * 0.75]], [[w, w * 0.35], [w * 0.7, w * 0.45], [w * 0.62, w * 0.7]], [[0, w * 0.7], [w * 0.2, w * 0.62]]]) {
-      g.beginPath(); l.forEach(([x, y], i) => (i ? g.lineTo(x, y - z) : g.moveTo(x, y - z))); g.stroke();
-    }
-    g.globalAlpha = 1;
-  }
   g.restore();
 }
 
@@ -370,7 +348,7 @@ export function portrait(kind, size) {
   g.scale(k, k);
   const spr = new TankSprite(kind, k);
   const sz = 46;
-  const t = { x: sz / 2, y: sz / 2 + 4, hull: -0.6, turret: -0.6, dist: 0, recoil: 0, flash: 0 };
+  const t = { x: sz / 2, y: sz / 2 + 4, hull: -0.6, turret: -0.6, dist: 0, recoil: 0 };
   g.globalAlpha = 0.25; g.fillStyle = '#000'; g.beginPath(); g.ellipse(t.x + 2, t.y + 3, sz * 0.36, sz * 0.26, 0, 0, TAU); g.fill(); g.globalAlpha = 1;
   drawTank(g, spr, t);
   return c;

@@ -27,8 +27,11 @@ export function packWalls(world, number, px, skin) {
   return out;
 }
 
-export function crateImages(px, skin) {
-  return [false, true].map((hurt) => { const [c, g] = layer(CELL, CELL + CRATE_Z, px); g.translate(0, CRATE_Z); drawCrate(g, CELL, CRATE_Z, hurt, skin); return c; });
+export function crateImage(px, skin) {
+  const [c, g] = layer(CELL, CELL + CRATE_Z, px);
+  g.translate(0, CRATE_Z);
+  drawCrate(g, CELL, CRATE_Z, skin);
+  return c;
 }
 
 export function crateShadow(zone, px) {
@@ -123,7 +126,7 @@ function rails(g, skin) {
   }
 }
 
-function markings(g, rnd, world, number, pieces, skin) {
+function markings(g, rnd, world, pieces, skin) {
   const paint = skin.paint;
   g.save();
   g.strokeStyle = alpha(paint, 0.75); g.lineWidth = 2.5; g.lineCap = 'round';
@@ -161,7 +164,7 @@ function markings(g, rnd, world, number, pieces, skin) {
   }
 }
 
-export function drawBollard(g, x, y, s, skin) {
+function drawBollard(g, x, y, s, skin) {
   g.save(); g.translate(x, y); g.scale(s, s);
   g.fillStyle = alpha(INK, 0.25); g.beginPath(); g.ellipse(2.5, 2.5, 7, 4.5, 0, 0, TAU); g.fill();
   g.fillStyle = alpha(INK, 0.85); rr(g, -5.6, -9.6, 11.2, 11.6, 4); g.fill();
@@ -283,6 +286,7 @@ const HINTS = {
   tri: [[['左下拖曳'], '移動'], [['右下拖曳'], '瞄準'], [['上半部點擊'], '射擊'], [['地雷鈕'], '地雷']],
   twin: [[['左半邊拖曳'], '移動'], [['右半邊拖曳'], '瞄準'], [['放開'], '射擊'], [['地雷鈕'], '地雷']],
 };
+export const HINT_TEXT = [...new Set(JSON.stringify(HINTS).replace(/[\x00-\x7f]/g, ''))].join('') + '／WASDPF';
 
 export function hintImage(kind, band, vertical, px) {
   const w = vertical ? band.h : band.w, h = vertical ? band.w : band.h, m = 10;
@@ -329,7 +333,7 @@ export function hintImage(kind, band, vertical, px) {
   return img;
 }
 
-export function bakeGround(world, zone, zoneIndex, number, pieces, px) {
+export function bakeGround(world, zone, number, pieces, px) {
   const rnd = random(number * 101 + 5), skin = zone;
   const [img, g] = layer(W + MX * 2, H + MT + MB, px);
   g.translate(MX, MT);
@@ -347,7 +351,7 @@ export function bakeGround(world, zone, zoneIndex, number, pieces, px) {
   g.save(); g.beginPath(); g.rect(0, 0, W, H); g.clip();
   quay(g, rnd, skin);
   rails(g, skin);
-  markings(g, rnd, world, number, pieces, skin);
+  markings(g, rnd, world, pieces, skin);
   const cells = water(g, rnd, world, skin);
   paintBand(g, world, skin);
   soft(g, alpha(zone.shadowC, zone.shadowA), 6, () => {
@@ -381,7 +385,7 @@ export function bakeGround(world, zone, zoneIndex, number, pieces, px) {
   return { ground: img, front, water: cells };
 }
 
-export function drawLantern(g, x, y, s, lamp) {
+function drawLantern(g, x, y, s, lamp) {
   g.save(); g.translate(x, y); g.scale(s, s);
   g.fillStyle = alpha(INK, 0.22); g.beginPath(); g.ellipse(3, 1.5, 6, 2.6, 0, 0, TAU); g.fill();
   g.fillStyle = '#6a78ab'; g.fillRect(-1.3, -8, 2.6, 9);
@@ -496,10 +500,6 @@ export function bulletImage(look, team, px) {
     const tip = team ? '#e23b3b' : '#2f80ed';
     g.fillStyle = tip; g.beginPath(); g.moveTo(4, -2.8); g.quadraticCurveTo(9, -2.4, 9, 0); g.quadraticCurveTo(9, 2.4, 4, 2.8); g.fill();
     poly(g, [[-7, -2.8], [-3, -2.8], [-6, -6.5], [-9.5, -6.5]]); g.fill(); poly(g, [[-7, 2.8], [-3, 2.8], [-6, 6.5], [-9.5, 6.5]]); g.fill();
-  } else if (look === 'heavy') {
-    g.fillStyle = INK; disc(g, 0, 0, 7);
-    g.fillStyle = '#ff4fd8'; disc(g, 0, 0, 5.8);
-    g.fillStyle = '#ffffff'; disc(g, 1, -1, 2.6);
   } else {
     const k = team ? 1.22 : 1;
     g.fillStyle = INK; rr(g, -6 * k, -4.6 * k, 12 * k, 9.2 * k, 4.6 * k); g.fill();

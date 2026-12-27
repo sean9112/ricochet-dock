@@ -1,5 +1,5 @@
 const SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-export const midi = (n) => { const m = /^([A-G])(#|b)?(\d)$/.exec(n); return SEMI[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + (Number(m[3]) + 1) * 12; };
+const midi = (n) => { const m = /^([A-G])(#|b)?(\d)$/.exec(n); return SEMI[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + (Number(m[3]) + 1) * 12; };
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);
 const chord = (s) => s.split(' ').map(midi);
 const BAR = 16, LOOP = BAR * 8;

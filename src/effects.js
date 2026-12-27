@@ -101,8 +101,8 @@ export class Effects {
   }
 
   trail(b, team, dt) {
-    const tc = teamColor(team), heavy = b.look === 'heavy', big = b.look !== 'shell';
-    this.emit('orb', b.x, b.y - 9, 1, { life: big ? 230 : 160, size: big ? 10 : 7, grow: 0.1, alpha: 0.75, color: heavy ? 0xff7ae0 : tc.trail });
+    const tc = teamColor(team), big = b.look !== 'shell';
+    this.emit('orb', b.x, b.y - 9, 1, { life: big ? 230 : 160, size: big ? 10 : 7, grow: 0.1, alpha: 0.75, color: tc.trail });
     if (b.look === 'rocket' && R() < 0.6) this.emit('smoke', b.x - b.dx * 10, b.y - b.dy * 10, 1, { life: 520, size: 8, grow: 2.4, alpha: 0.5, color: 0xf0ecf8, speed: [0, 10], fade: 'smoke', face: false });
   }
 
@@ -143,23 +143,10 @@ export class Effects {
         this.shake(1.5);
         break;
       }
-      case 'crate': {
-        this.emit('chip', x, y - 10, 6, { life: [600, 900], speed: [60, 160], angle: [-160, -20], size: [5, 8], color: [0xd29a5c, 0xa8703c, 0xe8b878], pick: 'color', spin: [-12, 12], fade: 'chip' });
-        this.emit('smoke', x, y, 3, { life: 500, speed: [8, 30], size: 12, grow: 2, alpha: 0.5, color: 0xf6e6da, fade: 'smoke', face: false });
-        break;
-      }
       case 'crateBreak': {
         this.emit('chip', x, y - 10, 14, { life: [800, 1300], speed: [80, 220], angle: [-170, -10], size: [6, 11], color: [0xd29a5c, 0xa8703c, 0x8a5a2e, 0xe8b878], pick: 'color', spin: [-14, 14], fade: 'chip' });
         this.emit('smoke', x, y, 8, { life: [700, 1100], speed: [15, 50], size: [16, 24], grow: 2, alpha: 0.6, color: 0xf8eadf, fade: 'smoke', face: false });
         this.shake(2.5);
-        break;
-      }
-      case 'hit': {
-        this.emit('glow', x, y - 12, 1, { life: 150, size: 110, color: 0xffffff });
-        this.emit('ring', x, y - 12, 1, { life: 350, size: 10, grow: 8, color: 0xffd28a, fade: 'ring' });
-        this.emit('spark', x, y - 12, 14, { life: [200, 450], speed: [120, 320], size: [10, 18], grow: 0.3, color: 0xffd28a, drag: 4 });
-        this.light(x, y, 0xffb060, 160, 0.2, 1);
-        this.shake(4);
         break;
       }
       case 'empty': if (x !== undefined) this.emit('smoke', x, y - 6, 3, { life: 380, speed: [10, 26], size: 6, grow: 1.6, alpha: 0.55, color: 0xdcd6ee, fade: 'smoke', face: false }); break;
