@@ -40,6 +40,7 @@
 
 <div id="zoneL" class="zone" aria-hidden="true"></div>
 <div id="zoneR" class="zone" aria-hidden="true"></div>
+<div id="zoneF" aria-hidden="true"></div>
 <div id="stick" class="stick" aria-hidden="true"><i></i></div>
 <div id="stickR" class="stick" aria-hidden="true"><i></i></div>
 <button id="btnMine" type="button" aria-label="放地雷"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path class="line" d="M12 6V3M17 8l2-2M7 8L5 6"/></svg></button>
@@ -54,8 +55,21 @@
     <button class="go" id="btnStart" type="button">開始遊戲</button>
     <button id="btnLevels" type="button">選擇關卡</button>
     <button id="btnCodex" type="button">戰車圖鑑</button>
+    <button id="btnSettings" type="button">設定</button>
   </nav>
 </main>
+
+<section class="panel" id="settings" hidden>
+  <div class="sheet">
+    <header><h2>設定</h2><button class="icon close" data-close type="button" aria-label="關閉"><svg viewBox="0 0 24 24"><path class="line" d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+    <div class="toggles">
+      <button data-set="sfx" type="button">音效</button>
+      <button data-set="music" type="button">音樂</button>
+      <button data-set="guide" type="button">彈道線</button>
+      <button data-set="ctrl" type="button">操作</button>
+    </div>
+  </div>
+</section>
 
 <section class="panel" id="levels" hidden>
   <div class="sheet wide">
@@ -77,10 +91,10 @@
     <button class="go" id="btnResume" type="button">繼續</button>
     <button id="btnRestart" type="button">重新開始本關</button>
     <div class="toggles">
-      <button id="btnSfx" type="button" aria-pressed="true">音效</button>
-      <button id="btnMusic" type="button" aria-pressed="true">音樂</button>
-      <button id="btnGuide" type="button" aria-pressed="true">彈道線</button>
-      <button id="btnTwin" type="button" aria-pressed="false">雙搖桿</button>
+      <button data-set="sfx" type="button">音效</button>
+      <button data-set="music" type="button">音樂</button>
+      <button data-set="guide" type="button">彈道線</button>
+      <button data-set="ctrl" type="button">操作</button>
     </div>
     <button id="btnQuit" type="button">回到標題</button>
   </div>

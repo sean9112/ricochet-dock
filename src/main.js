@@ -14,9 +14,11 @@ const TOTAL = LEVELS.length;
 const SONG = ['day', 'dusk', 'night'];
 
 const KEY = 'ricochet-dock-2';
-const save = Object.assign({ unlocked: 0, best: {}, run: null, seen: '', sfx: true, music: true, guide: true, twin: false, muted: false }, (() => {
+const save = Object.assign({ unlocked: 0, best: {}, run: null, seen: '', sfx: true, music: true, guide: true, ctrl: 'tri', muted: false }, (() => {
   try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
 })());
+if (!('ctrl' in save) || !['tri', 'tap', 'twin'].includes(save.ctrl)) save.ctrl = 'tri';
+delete save.twin;
 const CHECK = (n) => Math.max(0, Math.floor((n + 1) / 10) * 10 - 1);
 if (save.run && !(save.run.level < LEVELS.length)) save.run = null;
 if (save.run) save.run.level = CHECK(save.run.level);
@@ -65,7 +67,7 @@ function layout(keep) {
   }
   const r = region(cw, ch), rot = fit(r, true) > fit(r, false) * 1.12;
   input.rotated = rot;
-  view.setWorld(world, { ...opt, zone: ZONE_OF(run.level), number: run.level + 1, region: r, rotate: rot, hints: input.touch ? (save.twin ? 'twin' : 'touch') : 'mouse' });
+  view.setWorld(world, { ...opt, zone: ZONE_OF(run.level), number: run.level + 1, region: r, rotate: rot, hints: input.touch ? (save.ctrl === 'tap' ? 'touch' : save.ctrl) : 'mouse' });
 }
 
 function setMode(m) {
@@ -73,6 +75,7 @@ function setMode(m) {
   body.dataset.mode = m;
   $('levels').hidden = true;
   $('codex').hidden = true;
+  $('settings').hidden = true;
   $('pause').hidden = m !== 'pause';
   $('result').hidden = m !== 'result';
   input.active = m === 'play';
@@ -424,7 +427,7 @@ addEventListener('keydown', (e) => {
   audio.unlock();
   if (e.repeat) return;
   if (e.code === 'KeyP' || e.code === 'Escape') {
-    const open = ['levels', 'codex'].find((id) => !$(id).hidden);
+    const open = ['levels', 'codex', 'settings'].find((id) => !$(id).hidden);
     if (open) { $(open).hidden = true; audio.play('back'); }
     else pause();
   } else if (e.code === 'KeyM') toggleMute();
@@ -492,13 +495,17 @@ function toggleMute() {
   store();
   $('btnSound').classList.toggle('muted', save.muted);
 }
+const CTRL = { tri: '三指', tap: '點擊', twin: '雙搖桿' };
+const TOGGLE = { sfx: '音效', music: '音樂', guide: '彈道線' };
 function syncToggles() {
-  for (const [id, k, label] of [['btnSfx', 'sfx', '音效'], ['btnMusic', 'music', '音樂'], ['btnGuide', 'guide', '彈道線'], ['btnTwin', 'twin', '雙搖桿']]) {
-    $(id).setAttribute('aria-pressed', String(save[k]));
-    $(id).innerHTML = `${label}<small>${save[k] ? '開' : '關'}</small>`;
+  for (const b of document.querySelectorAll('[data-set]')) {
+    const k = b.dataset.set;
+    if (k === 'ctrl') { b.innerHTML = `操作<small>${CTRL[save.ctrl]}</small>`; continue; }
+    b.setAttribute('aria-pressed', String(save[k]));
+    b.innerHTML = `${TOGGLE[k]}<small>${save[k] ? '開' : '關'}</small>`;
   }
-  if (input) input.twin = save.twin;
-  document.body.classList.toggle('twin', save.twin);
+  if (input) input.ctrl = save.ctrl;
+  document.body.dataset.ctrl = save.ctrl;
   audio.sfx = save.sfx;
   audio.music = save.music;
 }
@@ -518,10 +525,19 @@ on('btnRestart', restart);
 on('btnQuit', goTitle, 'back');
 on('btnHome', goTitle, 'back');
 on('btnAgain', () => { if (performance.now() - resultAt > 800 && again) again(); });
-on('btnSfx', () => { save.sfx = !save.sfx; store(); syncToggles(); });
-on('btnMusic', () => { save.music = !save.music; store(); syncToggles(); });
-on('btnGuide', () => { save.guide = !save.guide; store(); syncToggles(); });
-on('btnTwin', () => { save.twin = !save.twin; store(); syncToggles(); input.clear(); layout(true); });
+for (const b of document.querySelectorAll('[data-set]')) b.addEventListener('click', () => {
+  const k = b.dataset.set;
+  audio.unlock(); audio.play('click');
+  if (k === 'ctrl') {
+    const order = Object.keys(CTRL);
+    save.ctrl = order[(order.indexOf(save.ctrl) + 1) % order.length];
+    store(); syncToggles(); input.clear();
+    if (mode !== 'title') layout(true);
+    return;
+  }
+  save[k] = !save[k]; store(); syncToggles();
+});
+on('btnSettings', () => { $('settings').hidden = false; });
 on('btnStart', () => { const r = save.run; if (r) startRun(r.level, r.lives); else startRun(0); });
 on('btnLevels', () => {
   const max = unlocked(), cur = save.run ? save.run.level : -1;
@@ -561,7 +577,7 @@ on('btnCodex', () => {
   $('codex').hidden = false;
 });
 for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => { audio.play('back'); b.closest('.panel').hidden = true; });
-for (const p of [$('levels'), $('codex')]) p.addEventListener('click', (e) => { if (e.target === p) p.hidden = true; });
+for (const p of [$('levels'), $('codex'), $('settings')]) p.addEventListener('click', (e) => { if (e.target === p) p.hidden = true; });
 
 audio.muted = save.muted;
 $('btnSound').classList.toggle('muted', save.muted);
@@ -571,7 +587,7 @@ syncFull();
 function boot(scene) {
   view = scene;
   input = createInput(game.canvas, $('stick'));
-  input.twin = save.twin;
+  input.ctrl = save.ctrl;
   input.on('pause', pause);
   input.on('touch', (on) => { body.classList.toggle('touch', on); layout(true); });
   body.classList.toggle('touch', input.touch);

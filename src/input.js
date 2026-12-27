@@ -9,7 +9,7 @@ export function createInput(canvas, stickEl) {
   const mouse = { x: 0, y: 0, seen: false };
   const stick = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
   const rs = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
-  const zoneL = document.getElementById('zoneL'), zoneR = document.getElementById('zoneR'), stickR = document.getElementById('stickR');
+  const zoneL = document.getElementById('zoneL'), zoneR = document.getElementById('zoneR'), zoneF = document.getElementById('zoneF'), stickR = document.getElementById('stickR');
   const inZone = (el, x, y) => { const r = el.getBoundingClientRect(); return r.width > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
   const aims = new Map();
   const shots = [];
@@ -58,9 +58,16 @@ export function createInput(canvas, stickEl) {
       stickR.style.left = `${x}px`; stickR.style.top = `${y}px`;
       stickR.classList.add('on'); zoneR.classList.add('busy');
     };
-    if (api.twin) {
+    if (api.ctrl === 'twin') {
       if (x < innerWidth / 2) { if (stick.id === null) startL(); }
       else if (rs.id === null) startR();
+    } else if (api.ctrl === 'tri') {
+      if (x >= innerWidth / 2) { if (rs.id === null) startR(); }
+      else if (y >= innerHeight / 2) { if (stick.id === null) startL(); }
+      else {
+        shots.push({ pad: true });
+        zoneF.classList.remove('hit'); void zoneF.offsetWidth; zoneF.classList.add('hit');
+      }
     } else if (stick.id === null && inZone(zoneL, x, y)) startL();
     else {
       aims.delete(e.pointerId);
@@ -79,7 +86,7 @@ export function createInput(canvas, stickEl) {
   const lift = (e) => {
     if (e.pointerId === stick.id) releaseStick();
     else if (e.pointerId === rs.id) {
-      if (e.type === 'pointerup' && api.active) shots.push(Math.hypot(rs.x, rs.y) > 0.3 ? { dir: [rs.x, rs.y] } : { pad: true });
+      if (api.ctrl === 'twin' && e.type === 'pointerup' && api.active) shots.push(Math.hypot(rs.x, rs.y) > 0.3 ? { dir: [rs.x, rs.y] } : { pad: true });
       releaseR();
     }
     else if (aims.has(e.pointerId)) {
@@ -90,6 +97,9 @@ export function createInput(canvas, stickEl) {
   };
   canvas.addEventListener('pointerup', lift);
   canvas.addEventListener('pointercancel', lift);
+  addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch' && !touchMode) { touchMode = true; listeners.touch.forEach((f) => f(true)); }
+  }, true);
   canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -139,7 +149,7 @@ export function createInput(canvas, stickEl) {
   const api = {
     active: false,
     rotated: false,
-    twin: false,
+    ctrl: 'tri',
     get aimStick() { return rs.id !== null && Math.hypot(rs.x, rs.y) > 0.3 ? { x: rs.x, y: rs.y } : null; },
     get touch() { return touchMode; },
     get mouse() { return mouse; },
