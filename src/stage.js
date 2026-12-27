@@ -1,6 +1,6 @@
 import { CELL, COLS, W, H, WEAPONS, ZONES } from './config.js';
 import { TankSprite, LIFT, TURRET_LIFT, layer, INK, TAU } from './sprites.js';
-import { EDGE, BH, WALL_Z, CRATE_Z, BZ, MX, MT, MB, lampSpots, bollardSpots, packWalls, crateImages, crateShadow, bakeGround, caustics, seaGradient, boatImage, buoyImage, shipImage, gullImage, koiImage, sparkleImage, mineImage, bulletImage, fxTextures } from './bake.js';
+import { EDGE, BH, WALL_Z, CRATE_Z, BZ, MX, MT, MB, lampSpots, bollardSpots, packWalls, crateImages, crateShadow, bakeGround, caustics, seaGradient, boatImage, buoyImage, shipImage, koiImage, sparkleImage, mineImage, bulletImage, fxTextures } from './bake.js';
 import { Effects, teamColor, hexNum } from './effects.js';
 
 const P = window.Phaser;
@@ -29,9 +29,6 @@ export class Stage extends P.Scene {
   create() {
     for (const [k, c] of Object.entries(fxTextures())) this.textures.addImage(k, c);
     this.textures.addImage('caustics', caustics());
-    for (let i = 0; i < 3; i++) this.textures.addImage('gull' + i, gullImage(i));
-    this.gulls = [];
-    this.gullT = 2;
     this.ropes = this.add.graphics().setDepth(1001);
     this.boats = [];
     this.textures.addImage('sparkle', sparkleImage());
@@ -131,7 +128,6 @@ export class Stage extends P.Scene {
   makeDrift(z) {
     if (this.drift) this.drift.destroy();
     const R = Math.random, night = z.drift === 'firefly';
-    this.night = night;
     this.drift = this.add.particles(0, 0, 'orb', {
       emitZone: { type: 'random', source: this.dropZone },
       frequency: night ? 220 : 420,
@@ -146,9 +142,6 @@ export class Stage extends P.Scene {
       alpha: { onEmit: () => 0, onUpdate: (p, k, t) => Math.sin(t * Math.PI) * (night ? 0.55 + 0.45 * Math.sin(t * 30 + p.__seed) : 0.75) },
     }).setDepth(2960);
     this.drift.fastForward(night ? 5000 : 8000);
-    for (const q of this.gulls) { q.img.destroy(); q.shadow.destroy(); }
-    this.gulls = [];
-    this.gullShadow = hexNum(z.shadowC);
     this.glints.setConfig({ emitZone: { type: 'random', source: this.glintZone }, frequency: night ? 260 : 180, lifespan: 900, blendMode: 'ADD', scale: { onEmit: () => 0, onUpdate: (p, k, t) => Math.sin(t * Math.PI) * 0.45 }, alpha: night ? 0.6 : 0.95, rotate: 0, tint: night ? 0xfff3c0 : 0xffffff });
     this.glints.start();
   }
@@ -173,29 +166,6 @@ export class Stage extends P.Scene {
       }
     }
     if (!dt) return;
-    this.gullT -= dt;
-    if (this.gullT <= 0 && !this.night && this.gulls.length < 3 && this.view) {
-      this.gullT = 5 + Math.random() * 7;
-      const v = this.view, ang = (Math.random() < 0.5 ? 0 : Math.PI) + (Math.random() - 0.5) * 0.7, sp = 70 + Math.random() * 30;
-      const x = Math.cos(ang) > 0 ? v.x - 40 : v.x + v.w + 40, y = v.y + v.h * (0.15 + Math.random() * 0.7);
-      const n = 1 + (Math.random() < 0.35 ? 1 : 0);
-      for (let i = 0; i < n; i++) {
-        const q = { x: x - Math.cos(ang) * i * 46, y: y + (i ? 26 : 0), vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, t: Math.random() * 3, turn: (Math.random() - 0.5) * 0.25 };
-        q.img = this.add.image(q.x, q.y, 'gull0').setScale(0.55).setDepth(2970);
-        q.shadow = this.add.image(q.x, q.y, 'gull0').setScale(0.55).setDepth(2940).setTint(this.gullShadow).setAlpha(0.16);
-        this.gulls.push(q);
-      }
-    }
-    for (let i = this.gulls.length - 1; i >= 0; i--) {
-      const q = this.gulls[i], v = this.view;
-      const a = Math.atan2(q.vy, q.vx) + q.turn * dt, sp = Math.hypot(q.vx, q.vy);
-      q.vx = Math.cos(a) * sp; q.vy = Math.sin(a) * sp;
-      q.x += q.vx * dt; q.y += q.vy * dt; q.t += dt;
-      const cyc = q.t % 3, f = cyc < 1.2 ? [0, 1, 2, 1][Math.floor(cyc * 7) % 4] : 1;
-      q.img.setPosition(q.x, q.y).setRotation(a).setTexture('gull' + f);
-      q.shadow.setPosition(q.x + 34, q.y + 46).setRotation(a).setTexture('gull' + f);
-      if (q.x < v.x - 120 || q.x > v.x + v.w + 120 || q.y < v.y - 120 || q.y > v.y + v.h + 120) { q.img.destroy(); q.shadow.destroy(); this.gulls.splice(i, 1); }
-    }
     for (const f of this.koi) {
       const dx = f.tx - f.x, dy = f.ty - f.y, d = Math.hypot(dx, dy);
       if (d < 6) this.pickKoi(f);

@@ -159,13 +159,6 @@ function markings(g, rnd, world, number, pieces, skin) {
     for (let k = -6; k <= 6; k += 3) { const hw = Math.sqrt(81 - k * k) - 1.5; g.beginPath(); g.moveTo(x - hw, y + k); g.lineTo(x + hw, y + k); g.stroke(); }
     g.strokeStyle = 'rgba(255,255,255,.8)'; g.beginPath(); g.arc(x, y, 9.5, Math.PI * 1.1, Math.PI * 1.9); g.stroke();
   }
-  const p = world.player;
-  if (p && !world.demo) {
-    g.save();
-    g.strokeStyle = alpha(paint, 0.9); g.lineWidth = 2;
-    g.setLineDash([5, 5]); g.beginPath(); g.roundRect(p.x - 24, p.y - 24, 48, 48, 6); g.stroke(); g.setLineDash([]);
-    g.restore();
-  }
 }
 
 export function drawBollard(g, x, y, s, skin) {
@@ -394,22 +387,6 @@ export function shipImage(zone, px, no) {
   g.fillStyle = mix(zone.sea[1], '#5463a8', 0.3); rr(g, 33, 17, 4, 30, 1.5); g.fill();
   g.fillStyle = zone.bloom[0]; disc(g, 24, 32, 4.5);
   g.fillStyle = zone.lamp[2]; disc(g, L - 12, B / 2, 1.8);
-  return c;
-}
-
-export function gullImage(flap) {
-  const [c, g] = layer(40, 24, 2);
-  g.translate(20, 12);
-  const up = [0.9, 0.2, -0.6][flap];
-  g.fillStyle = '#ffffff'; g.strokeStyle = 'rgba(42,48,98,.55)'; g.lineWidth = 0.9; g.lineJoin = 'round';
-  for (const s of [-1, 1]) {
-    g.beginPath(); g.moveTo(-1, 0); g.quadraticCurveTo(-4, s * (6 + up * 2), -8 - up * 2, s * (17 - Math.abs(up) * 3)); g.quadraticCurveTo(0, s * (8 + up), 4, s * 1.5); g.closePath(); g.fill(); g.stroke();
-    g.fillStyle = '#8a93c4'; g.beginPath(); g.moveTo(-6.5 - up * 2, s * (13 - Math.abs(up) * 2)); g.lineTo(-8 - up * 2, s * (17 - Math.abs(up) * 3)); g.lineTo(-3.5, s * (12 - Math.abs(up) * 2)); g.closePath(); g.fill();
-    g.fillStyle = '#ffffff';
-  }
-  g.beginPath(); g.ellipse(0, 0, 9, 2.8, 0, 0, TAU); g.fill(); g.stroke();
-  g.beginPath(); g.moveTo(-8, 0); g.lineTo(-13, -2.2); g.lineTo(-13, 2.2); g.closePath(); g.fill(); g.stroke();
-  g.fillStyle = '#ffc94a'; g.beginPath(); g.moveTo(9, -0.8); g.lineTo(12.5, 0); g.lineTo(9, 0.8); g.closePath(); g.fill();
   return c;
 }
 
