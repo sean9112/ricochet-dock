@@ -13,63 +13,65 @@ export const WEAPONS = {
   shell: { speed: 245, bounces: 1, r: 4, crate: 1, look: 'shell' },
   rapid: { speed: 285, bounces: 1, r: 3.5, crate: 1, look: 'shell' },
   rocket: { speed: 450, bounces: 0, r: 4.5, crate: 2, look: 'rocket' },
-  rocket2: { speed: 380, bounces: 1, r: 4.5, crate: 2, look: 'rocket' },
-  heavy: { speed: 360, bounces: 2, r: 5.5, crate: 2, look: 'heavy' },
+  lance: { speed: 450, bounces: 2, r: 4.5, crate: 2, look: 'rocket' },
 };
 
-const AI = { think: 0.14, grace: 1.8, err: 0.05, lead: 0, bank: 0, dodge: 0, keep: 6, los: 0, wander: 3, turret: 2, burst: 0, burstGap: 0, mines: 0, mineCool: 6 };
+export const SPEED = { fixed: 0, slow: 50, mid: 100, fast: 150 };
+const dodgeOf = (speed) => ({ 0: 0, 50: 0.3, 100: 0.6, 150: 0.9 })[speed];
+const AI = { think: 0.14, grace: 1.8, cool: 0.14, err: 0.02, lead: 0.8, bank: 24, keep: 6, los: 0, wander: 3, turret: 3, mines: 0 };
+const tank = (o) => ({ r: TANK_R, hp: 1, ...AI, dodge: dodgeOf(o.speed), ...o });
 
 export const TYPES = {
-  player: {
-    name: '藍鯨號', speed: 150, weapon: 'shell', max: 5, cool: 0.14, r: TANK_R, hp: 1,
+  player: tank({
+    name: '藍鯨號', speed: SPEED.fast, weapon: 'shell', max: 5, mines: 2,
     body: '#3d8bfd', dark: '#1d4fa3', accent: '#ffd23f',
-    ...AI, turret: 6, err: 0.03, lead: 0.8, bank: 24, dodge: 0.8, keep: 6, los: 1, mines: 2,
-  },
-  1: {
-    name: '樁砲', speed: 0, weapon: 'shell', max: 1, cool: 2.6, r: TANK_R, hp: 1,
+    turret: 6, err: 0.03, los: 1,
+  }),
+  1: tank({
+    name: '樁砲', speed: SPEED.fixed, weapon: 'shell', max: 1,
     body: '#8d99ae', dark: '#4a5568', accent: '#e9ecef',
-    ...AI, turret: 1.2, err: 0.09, think: 0.3,
-  },
-  2: {
-    name: '拖船', speed: 40, weapon: 'shell', max: 1, cool: 2, r: TANK_R, hp: 1,
+    turret: 1.6,
+  }),
+  2: tank({
+    name: '拖船', speed: SPEED.slow, weapon: 'shell', max: 1,
     body: '#7d9a4e', dark: '#45602a', accent: '#d9ecb4',
-    ...AI, turret: 1.8, err: 0.08, dodge: 0.15, keep: 7, los: 1, wander: 5,
-  },
-  3: {
-    name: '魚叉', speed: 40, weapon: 'rocket', max: 1, cool: 2.4, r: TANK_R, hp: 1,
+    keep: 7, wander: 9,
+  }),
+  3: tank({
+    name: '魚叉', speed: SPEED.slow, weapon: 'rocket', max: 1,
     body: '#d64545', dark: '#7d1f1f', accent: '#ffd6d6',
-    ...AI, turret: 2, err: 0.03, lead: 0.5, dodge: 0.25, keep: 9, los: 2.5, wander: 2,
-  },
-  4: {
-    name: '布雷', speed: 122, weapon: 'shell', max: 1, cool: 3.2, r: TANK_R, hp: 1,
+    keep: 8, los: 2.5, wander: 2,
+  }),
+  4: tank({
+    name: '布雷', speed: SPEED.fast, weapon: 'shell', max: 1, mines: 5,
     body: '#f2c230', dark: '#8a6a00', accent: '#2b2b2b',
-    ...AI, turret: 2, err: 0.15, dodge: 0.5, keep: 4, los: -1, wander: 6, mines: 4, mineCool: 1.6,
-  },
-  5: {
-    name: '連珠', speed: 38, weapon: 'rapid', max: 5, cool: 2.8, r: TANK_R, hp: 1,
+    keep: 4, los: -1, wander: 6,
+  }),
+  5: tank({
+    name: '連珠', speed: SPEED.slow, weapon: 'rapid', max: 5,
     body: '#f28c28', dark: '#8f4a0c', accent: '#ffe0b8',
-    ...AI, turret: 2.2, err: 0.1, lead: 0.3, bank: 8, dodge: 0.3, keep: 7, los: 1.5, burst: 5, burstGap: 0.11,
-  },
-  6: {
-    name: '燈塔', speed: 0, weapon: 'heavy', max: 1, cool: 2.6, r: TANK_R, hp: 1,
+    keep: 7, los: 1.5,
+  }),
+  6: tank({
+    name: '燈塔', speed: SPEED.fixed, weapon: 'lance', max: 1,
     body: '#f4f1ea', dark: '#9a8f80', accent: '#e63946',
-    ...AI, turret: 1.6, err: 0.01, lead: 0.85, bank: 48, think: 0.12,
-  },
-  7: {
-    name: '獵犬', speed: 112, weapon: 'shell', max: 4, cool: 0.55, r: TANK_R, hp: 1,
+    turret: 1.8, bank: 60,
+  }),
+  7: tank({
+    name: '獵犬', speed: SPEED.fast, weapon: 'shell', max: 5, mines: 2,
     body: '#8e5bd9', dark: '#4b2a85', accent: '#e0ccff',
-    ...AI, turret: 3.6, err: 0.035, lead: 0.85, bank: 26, dodge: 0.85, keep: 4, los: -1, wander: 2, mines: 2, mineCool: 6,
-  },
-  8: {
-    name: '雙戟', speed: 132, weapon: 'rocket2', max: 2, cool: 1.1, r: TANK_R, hp: 1,
+    turret: 4, keep: 5, los: -1, wander: 2,
+  }),
+  8: tank({
+    name: '雙戟', speed: SPEED.mid, weapon: 'rocket', max: 2, mines: 2,
     body: '#2f3542', dark: '#121620', accent: '#3de0d8',
-    ...AI, turret: 3, err: 0.04, lead: 0.85, bank: 16, dodge: 0.9, keep: 6, los: 1, mines: 2, mineCool: 5,
-  },
-  9: {
-    name: '霧影', speed: 72, weapon: 'shell', max: 3, cool: 1.2, r: TANK_R, hp: 1, stealth: true,
+    keep: 6, los: 1.5,
+  }),
+  9: tank({
+    name: '霧影', speed: SPEED.fast, weapon: 'shell', max: 5, mines: 2, stealth: true,
     body: '#b9a6f2', dark: '#5d4ba6', accent: '#f4f0ff',
-    ...AI, turret: 2.6, err: 0.045, lead: 0.6, bank: 16, dodge: 0.55, keep: 7, los: 1, wander: 3, mines: 2, mineCool: 7,
-  },
+    turret: 4, keep: 6, los: 1, wander: 3,
+  }),
 };
 
 export const ORDER = ['1', '2', '3', '4', '5', '6', '7', '9', '8'];

@@ -6,7 +6,7 @@ const TAU = Math.PI * 2, N = 360;
 export function newBrain(t, rng) {
   return {
     think: rng() * 0.2, plan: null, scan: Math.floor(rng() * N), sweep: rng() * TAU,
-    path: [], repath: 0, dodge: null, stuck: 0, mineCool: 2 + rng() * 2, 
+    path: [], repath: 0, dodge: null, stuck: 0, mineCool: 1.5 + rng(),
   };
 }
 
@@ -20,7 +20,7 @@ export function updateAI(w, t, dt) {
     if (ty.speed) watch(w, t);
   }
   aim(w, t, tgt, dt);
-  if (ty.mines && tgt) lay(w, t, tgt, dt);
+  if (ty.mines && tgt && t !== w.player) lay(w, t, tgt, dt);
   if (ty.speed) roam(w, t, tgt, dt);
 }
 
@@ -31,7 +31,7 @@ function aim(w, t, tgt, dt) {
     if (t.cool <= 0 && t.live < ty.max && Math.abs(wrap(t.turret - b.plan.ang)) < 0.035) {
       const g = (w.rng() + w.rng() - w.rng() - w.rng()) * 0.7;
       if (w.fire(t, t.turret + g * ty.err)) {
-        if (!(ty.burst && t.shots % ty.burst)) { b.plan = null; t.cool *= 0.8 + w.rng() * 0.5; }
+        b.plan = null; t.cool += w.rng() * 0.08;
       }
     }
   } else if (tgt) {
@@ -135,11 +135,19 @@ function lay(w, t, tgt, dt) {
   const b = t.brain;
   b.mineCool -= dt;
   if (b.mineCool > 0 || t.mines >= t.type.mines || w.time < 2) return;
+  b.mineCool = 0.3;
   const f = w.fieldTo(tgt), d = f.dist[w.cellOf(t.x, t.y)];
-  if (d < 0 || d > 9 || d < 3) return;
-  if (w.mines.some((m) => Math.hypot(m.x - t.x, m.y - t.y) < BLAST_R)) return;
+  if (d < 2 || d > 11) return;
+  if (w.mines.some((m) => Math.hypot(m.x - t.x, m.y - t.y) < BLAST_R * 1.2)) return;
   if (w.tanks.some((o) => o.alive && o !== t && o.team === t.team && Math.hypot(o.x - t.x, o.y - t.y) < BLAST_R + 20)) return;
-  if (w.dropMine(t)) { b.mineCool = t.type.mineCool + w.rng() * 2; b.repath = 0; }
+  const cx = Math.floor(t.x / CELL), cy = Math.floor(t.y / CELL);
+  const walls = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([x, y]) => !w.open(cx + x, cy + y)).length;
+  let want = 0.04;
+  if (walls >= 2) want += 0.35;
+  if (d <= 5) want += 0.3;
+  if (b.dodge) want += 0.25;
+  if (d >= 4 && d <= 8 && !w.sees(t.x, t.y, tgt.x, tgt.y)) want += 0.15;
+  if (w.rng() < want && w.dropMine(t)) { b.mineCool = 1.2; b.repath = 0; }
 }
 
 function roam(w, t, tgt, dt) {

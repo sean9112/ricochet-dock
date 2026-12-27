@@ -1,4 +1,4 @@
-import { TYPES, ORDER, STEP, START_LIVES, BONUS_EVERY, W, H } from './config.js';
+import { TYPES, WEAPONS, ORDER, STEP, START_LIVES, BONUS_EVERY, W, H } from './config.js';
 import { LEVELS, ZONE_OF, ZONE_RANGE } from './levels.js';
 import { World } from './world.js';
 import { Stage, fit } from './stage.js';
@@ -14,7 +14,7 @@ const TOTAL = LEVELS.length;
 const SONG = ['day', 'dusk', 'night'];
 
 const KEY = 'ricochet-dock-2';
-const save = Object.assign({ unlocked: 0, best: {}, run: null, sfx: true, music: true, guide: true, muted: false }, (() => {
+const save = Object.assign({ unlocked: 0, best: {}, run: null, seen: '', sfx: true, music: true, guide: true, muted: false }, (() => {
   try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
 })());
 if (save.run && !(save.run.level < LEVELS.length)) save.run = null;
@@ -70,6 +70,7 @@ function setMode(m) {
   mode = m;
   body.dataset.mode = m;
   $('levels').hidden = true;
+  $('codex').hidden = true;
   $('pause').hidden = m !== 'pause';
   $('result').hidden = m !== 'result';
   input.active = m === 'play';
@@ -123,6 +124,8 @@ function beginLevel(retry = false) {
   const counts = {};
   for (const t of world.enemies) counts[t.kind] = (counts[t.kind] || 0) + 1;
   const kinds = Object.keys(counts).sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
+  const met = kinds.filter((k) => !save.seen.includes(k));
+  if (met.length) { save.seen += met.join(''); store(); }
   const el = $('card');
   el.className = '';
   el.innerHTML = `<p class="no">第 ${n + 1} 關</p><h2>${lv.name}</h2><div class="chips"></div>`
@@ -410,7 +413,7 @@ addEventListener('keydown', (e) => {
   audio.unlock();
   if (e.repeat) return;
   if (e.code === 'KeyP' || e.code === 'Escape') {
-    const open = ['levels'].find((id) => !$(id).hidden);
+    const open = ['levels', 'codex'].find((id) => !$(id).hidden);
     if (open) { $(open).hidden = true; audio.play('back'); }
     else pause();
   } else if (e.code === 'KeyM') toggleMute();
@@ -521,8 +524,30 @@ $('levelGrid').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (b && !b.disabled) { audio.unlock(); audio.play('click'); startRun(Number(b.dataset.n)); }
 });
+const MOVE = { 0: '固定', 50: '緩慢', 100: '中速', 150: '快速' };
+const ARM = { shell: '砲彈', rapid: '速射彈', rocket: '火箭', lance: '火箭' };
+const pips = (n, of) => `<span class="pips">${Array.from({ length: of }, (_, i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('')}</span>`;
+on('btnCodex', () => {
+  const list = $('codexList'), all = location.hash === '#all';
+  const known = (k) => k === 'player' || all || save.seen.includes(k) || LEVELS.slice(0, unlocked()).some((l) => l.map.join('').includes(k));
+  list.replaceChildren();
+  for (const k of ['player', ...ORDER]) {
+    const t = TYPES[k], wp = WEAPONS[t.weapon], li = document.createElement('li'), d = document.createElement('div');
+    if (known(k)) {
+      d.innerHTML = `<b>${t.name}${t.stealth ? '<em>隱形</em>' : ''}</b><dl>`
+        + `<dt>移動</dt><dd>${pips([0, 50, 100, 150].indexOf(t.speed), 3)}<small>${MOVE[t.speed]}</small></dd>`
+        + `<dt>彈速</dt><dd>${pips(wp.speed >= 400 ? 3 : wp.speed > 260 ? 2 : 1, 3)}<small>${ARM[t.weapon]}</small></dd>`
+        + `<dt>彈數</dt><dd>${pips(t.max, 5)}</dd>`
+        + `<dt>反彈</dt><dd>${pips(wp.bounces, 2)}</dd>`
+        + `<dt>地雷</dt><dd>${pips(t.mines, 5)}</dd></dl>`;
+    } else { li.className = 'locked'; d.innerHTML = '<b>？？？</b>'; }
+    li.append(icon(k, 72), d);
+    list.append(li);
+  }
+  $('codex').hidden = false;
+});
 for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => { audio.play('back'); b.closest('.panel').hidden = true; });
-for (const p of [$('levels')]) p.addEventListener('click', (e) => { if (e.target === p) p.hidden = true; });
+for (const p of [$('levels'), $('codex')]) p.addEventListener('click', (e) => { if (e.target === p) p.hidden = true; });
 
 audio.muted = save.muted;
 $('btnSound').classList.toggle('muted', save.muted);

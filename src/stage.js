@@ -324,7 +324,6 @@ export class Stage extends P.Scene {
   }
 
   handle(ev) {
-    if ((ev.e === 'fire' || ev.e === 'mine') && ev.tank && ev.tank.type.stealth) ev.tank.seen = 1;
     this.fx.event(ev);
     const d = this.decals, k = DECAL_K;
     if (ev.e === 'kill' || ev.e === 'blast') {

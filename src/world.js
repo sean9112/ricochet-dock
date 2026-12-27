@@ -271,7 +271,7 @@ export class World {
     this.bullets.push(b);
     t.live++;
     t.shots++;
-    t.cool = t.type.burst && t.shots % t.type.burst ? t.type.burstGap : t.type.cool;
+    t.cool = t.type.cool;
     t.recoil = 1;
     this.events.push({ e: 'fire', x: b.x, y: b.y, dx, dy, look: w.look, team: t.team, tank: t });
     return true;
