@@ -95,14 +95,9 @@ svg { display: block; width: 100%; fill: currentColor; }
 .zone::after { content: ""; position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; background: rgba(255, 210, 94, .55); border: 3px solid rgba(42, 48, 98, .45); transition: opacity .15s; }
 #zoneR::after { background: rgba(255, 122, 168, .55); }
 .zone.busy::before, .zone.busy::after { opacity: 0; }
-.touch[data-mode=play] #zoneL, .touch[data-ctrl=twin][data-mode=play] #zoneR, .touch[data-ctrl=tri][data-mode=play] #zoneR { display: block; }
-#zoneF { position: fixed; z-index: 1; left: calc((var(--zone) - 84px) / 2 + var(--safe-l)); top: calc(60px + var(--safe-t)); width: 84px; height: 84px; pointer-events: none; display: none; }
-#zoneF::before { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: rgba(255, 92, 92, .1); border: 3px dashed rgba(42, 48, 98, .38); }
-#zoneF::after { content: ""; position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: rgba(255, 92, 92, .6); border: 3px solid rgba(42, 48, 98, .45); }
-#zoneF.hit::after { animation: fireTap .22s ease-out; }
-@keyframes fireTap { 0% { transform: scale(1.6); background: rgba(255, 92, 92, 1); } 100% { transform: scale(1); } }
-.touch[data-ctrl=tri][data-mode=play] #zoneF { display: block; }
-#stickR i { background: #ff7aa8; }
+.touch[data-mode=play]:not([data-ctrl=tri]) #zoneL, .touch[data-ctrl=twin][data-mode=play] #zoneR { display: block; }
+[data-ctrl=tri] .stick { display: none; }
+.touch[data-ctrl=tri][data-mode=play] #stickR i { background: #ff7aa8; }
 [data-ctrl=twin] #btnMine, [data-ctrl=tri] #btnMine { right: calc(var(--zone) + 6px + var(--safe-r)); }
 [data-ctrl=twin].side #btnMine, [data-ctrl=tri].side #btnMine { right: auto; left: calc((var(--zone) - 66px) / 2 + var(--safe-l)); bottom: calc(var(--zone) + 8px + var(--safe-b)); }
 #btnMine { position: fixed; z-index: 2; right: calc(16px + var(--safe-r)); bottom: calc(18px + var(--safe-b)); width: 66px; height: 66px; min-height: 0; padding: 14px; border-radius: 50%; background: var(--sun); display: none; }

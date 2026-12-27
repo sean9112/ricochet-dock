@@ -9,7 +9,7 @@ export function createInput(canvas, stickEl) {
   const mouse = { x: 0, y: 0, seen: false };
   const stick = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
   const rs = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
-  const zoneL = document.getElementById('zoneL'), zoneR = document.getElementById('zoneR'), zoneF = document.getElementById('zoneF'), stickR = document.getElementById('stickR');
+  const zoneL = document.getElementById('zoneL'), zoneR = document.getElementById('zoneR'), stickR = document.getElementById('stickR');
   const inZone = (el, x, y) => { const r = el.getBoundingClientRect(); return r.width > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
   const aims = new Map();
   const shots = [];
@@ -63,12 +63,9 @@ export function createInput(canvas, stickEl) {
       if (x < innerWidth / 2) { if (free(stick)) startL(); }
       else if (free(rs)) startR();
     } else if (api.ctrl === 'tri') {
-      if (x >= innerWidth / 2) { if (free(rs)) startR(); }
-      else if (y >= innerHeight / 2) { if (free(stick)) startL(); }
-      else {
-        shots.push({ pad: true });
-        zoneF.classList.remove('hit'); void zoneF.offsetWidth; zoneF.classList.add('hit');
-      }
+      if (y < innerHeight / 2) shots.push({ pad: true });
+      else if (x < innerWidth / 2) { if (free(stick)) startL(); }
+      else if (free(rs)) startR();
     } else if (free(stick) && inZone(zoneL, x, y)) startL();
     else {
       aims.delete(e.pointerId);
