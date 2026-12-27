@@ -1,4 +1,4 @@
-import { CELL, COLS, W, H, WEAPONS, ZONES } from './config.js';
+import { CELL, COLS, W, H, WEAPONS, ZONES, BLAST_R } from './config.js';
 import { TankSprite, LIFT, TURRET_LIFT, layer, INK, TAU } from './sprites.js';
 import { EDGE, BH, WALL_Z, CRATE_Z, BZ, MX, MT, MB, lampSpots, bollardSpots, packWalls, crateImages, crateShadow, bakeGround, caustics, seaGradient, boatImage, buoyImage, shipImage, koiImage, sparkleImage, mineImage, bulletImage, fxTextures } from './bake.js';
 import { Effects, teamColor, hexNum } from './effects.js';
@@ -291,10 +291,9 @@ export class Stage extends P.Scene {
     const turret = img('turret').setY(-TURRET_LIFT), turretW = img('white1').setY(-TURRET_LIFT).setVisible(false);
     const top = this.add.container(0, -LIFT, [...tMasks, turret, turretW]);
     const box = this.add.container(t.x, t.y, [...masks, hull, hullW, top]);
-    const k = t.kind === 'B' ? 1.45 : 1;
-    const shadow = this.add.image(0, 0, 'tankShadow').setDisplaySize(36 * k, 30 * k).setTint(hexNum(this.zone.shadowC)).setDepth(-800);
+    const shadow = this.add.image(0, 0, 'tankShadow').setDisplaySize(36, 30).setTint(hexNum(this.zone.shadowC)).setDepth(-800);
     this.objs.push(box, shadow);
-    this.tankViews.set(t, { box, masks, hull, hullW, top, tMasks, turret, turretW, shadow, tag, k });
+    this.tankViews.set(t, { box, masks, hull, hullW, top, tMasks, turret, turretW, shadow, tag });
   }
 
   place() {
@@ -356,8 +355,7 @@ export class Stage extends P.Scene {
     if (t.mark === undefined) t.mark = t.dist;
     if (t.dist - t.mark < 5) return;
     t.mark = t.dist;
-    const m = t.kind === 'B' ? 1.45 : 1;
-    this.decals.stamp('tread', undefined, t.x * DECAL_K, t.y * DECAL_K, { scale: (DECAL_K * m) / 2, rotation: t.hull, alpha: t.type.stealth ? 0.17 : 0.1, tint: hexNum(this.zone.shadowC) });
+    this.decals.stamp('tread', undefined, t.x * DECAL_K, t.y * DECAL_K, { scale: DECAL_K / 2, rotation: t.hull, alpha: t.type.stealth ? 0.17 : 0.1, tint: hexNum(this.zone.shadowC) });
     this.dirty = true;
   }
 
@@ -428,9 +426,9 @@ export class Stage extends P.Scene {
     const mg = this.mineG.clear(), p = w.player;
     for (const m of w.mines) {
       const blink = m.fuse >= 0 ? Math.sin(now * 40) > 0 : Math.sin(now * 5 + m.id) > 0.6;
-      const near = p && p.alive && Math.hypot(p.x - m.x, p.y - m.y) < 130;
+      const near = p && p.alive && Math.hypot(p.x - m.x, p.y - m.y) < BLAST_R + 50;
       if (m.fuse >= 0 || near) {
-        const r = m.fuse >= 0 ? 64 : 46, n = Math.round((TAU * r) / 12), off = (now * 30) / r;
+        const r = BLAST_R, n = Math.round((TAU * r) / 12), off = (now * 30) / r;
         mg.lineStyle(2, m.fuse >= 0 ? 0xff3c28 : 0xff503c, m.fuse >= 0 ? 0.85 : 0.45);
         for (let i = 0; i < n; i++) { const a = off + (i / n) * TAU; mg.beginPath(); mg.arc(m.x, m.y, r, a, a + (TAU / n) * 0.5); mg.strokePath(); }
       }

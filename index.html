@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>跳彈碼頭</title>
-<meta name="description" content="俯視角坦克射擊網頁遊戲。子彈會在貨櫃之間反彈，算好角度從掩體後方出手。20 關、9 種敵方戰車與 2 艘旗艦，支援鍵盤滑鼠、手把與觸控。">
+<meta name="description" content="俯視角坦克射擊網頁遊戲。子彈會在貨櫃之間反彈，算好角度從掩體後方出手。20 關、9 種敵方戰車，支援鍵盤滑鼠、手把與觸控。">
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#c9f6f1">
 <meta name="color-scheme" content="only light">
@@ -38,8 +38,8 @@
   </div>
 </header>
 
-<div id="bossbar" hidden><span id="bossName"></span><div class="bar"><i id="bossHp"></i></div></div>
 <div id="stick" aria-hidden="true"><i></i></div>
+<button id="btnMine" type="button" aria-label="放地雷"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path class="line" d="M12 6V3M17 8l2-2M7 8L5 6"/></svg></button>
 <div id="card" role="status" hidden></div>
 
 <main id="title" class="screen">
@@ -50,8 +50,8 @@
   <nav class="menu">
     <button class="go" id="btnStart" type="button">開始遊戲</button>
     <button id="btnLevels" type="button">選擇關卡</button>
-    <p class="keys mouse"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移動</span><span>滑鼠瞄準</span><span>左鍵／<kbd>空白鍵</kbd> 射擊</span><span><kbd>P</kbd> 暫停</span><span><kbd>F</kbd> 全螢幕</span></p>
-    <p class="keys finger">左側拖曳移動・點一下射擊，按住可瞄準</p>
+    <p class="keys mouse"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移動</span><span>滑鼠瞄準</span><span>左鍵／<kbd>空白鍵</kbd> 射擊</span><span>右鍵／<kbd>Shift</kbd> 地雷</span><span><kbd>P</kbd> 暫停</span><span><kbd>F</kbd> 全螢幕</span></p>
+    <p class="keys finger">左側拖曳移動・點一下射擊，按住可瞄準・右下角放地雷</p>
   </nav>
 </main>
 

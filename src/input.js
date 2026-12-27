@@ -11,9 +11,10 @@ export function createInput(canvas, stickEl) {
   let maybe = null;
   const aims = new Map();
   const shots = [];
+  let mines = 0;
   const knob = stickEl.firstElementChild;
   let touchMode = matchMedia('(pointer: coarse)').matches;
-  let pad = { x: 0, y: 0, ax: 0, ay: 0, fire: false, pause: false, active: false };
+  let pad = { x: 0, y: 0, ax: 0, ay: 0, fire: false, mine: false, pause: false, active: false };
   const listeners = { pause: [], touch: [] };
 
   const clear = () => { held.clear(); releaseStick(); aims.clear(); maybe = null; };
@@ -21,6 +22,7 @@ export function createInput(canvas, stickEl) {
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) { if (e.metaKey) held.clear(); return; }
     if (MOVE[e.code]) { held.add(e.code); if (api.active) e.preventDefault(); }
+    if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && api.active && !e.repeat) { e.preventDefault(); mines++; }
     if (e.code === 'Space' && api.active) { e.preventDefault(); if (!e.repeat) shots.push(mouse.seen && !touchMode ? { sx: mouse.x, sy: mouse.y } : { pad: true }); }
   });
   addEventListener('keyup', (e) => { held.delete(e.code); if (e.key === 'Meta') held.clear(); });
@@ -37,6 +39,7 @@ export function createInput(canvas, stickEl) {
     if (e.pointerType === 'mouse') {
       mouse.x = e.clientX; mouse.y = e.clientY; mouse.seen = true;
       if (e.button === 0 && api.active) shots.push({ sx: e.clientX, sy: e.clientY });
+      if (e.button === 2 && api.active) mines++;
       return;
     }
     e.preventDefault();
@@ -102,13 +105,14 @@ export function createInput(canvas, stickEl) {
     if (!gp) { pad.active = false; return; }
     const dz = (v) => (Math.abs(v) < 0.18 ? 0 : v);
     const fire = !!(gp.buttons[7]?.pressed || gp.buttons[5]?.pressed || gp.buttons[0]?.pressed);
-    const pause = !!gp.buttons[9]?.pressed;
+    const pause = !!gp.buttons[9]?.pressed, mine = !!(gp.buttons[1]?.pressed || gp.buttons[4]?.pressed || gp.buttons[6]?.pressed);
     const x = dz(gp.axes[0] || 0), y = dz(gp.axes[1] || 0), ax = gp.axes[2] || 0, ay = gp.axes[3] || 0;
     const dpad = [gp.buttons[14]?.pressed ? -1 : gp.buttons[15]?.pressed ? 1 : 0, gp.buttons[12]?.pressed ? -1 : gp.buttons[13]?.pressed ? 1 : 0];
     if (fire && !pad.fire && api.active) shots.push({ pad: true });
+    if (mine && !pad.mine && api.active) mines++;
     if (pause && !pad.pause) listeners.pause.forEach((f) => f());
     const any = x || y || Math.hypot(ax, ay) > 0.3 || fire || dpad[0] || dpad[1];
-    pad = { x: x || dpad[0], y: y || dpad[1], ax, ay, fire, pause, active: pad.active || !!any };
+    pad = { x: x || dpad[0], y: y || dpad[1], ax, ay, fire, mine, pause, active: pad.active || !!any };
   }
 
   const api = {
@@ -129,6 +133,8 @@ export function createInput(canvas, stickEl) {
       return [x, y];
     },
     takeShots() { return shots.splice(0); },
+    takeMines() { const n = mines; mines = 0; return n; },
+    mine() { if (api.active) mines++; },
     clear,
   };
   return api;

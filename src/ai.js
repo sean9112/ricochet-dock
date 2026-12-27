@@ -1,4 +1,4 @@
-import { CELL, COLS, WEAPONS } from './config.js';
+import { CELL, COLS, WEAPONS, BLAST_R } from './config.js';
 import { wrap, turnTo } from './util.js';
 
 const TAU = Math.PI * 2, N = 360;
@@ -6,7 +6,7 @@ const TAU = Math.PI * 2, N = 360;
 export function newBrain(t, rng) {
   return {
     think: rng() * 0.2, plan: null, scan: Math.floor(rng() * N), sweep: rng() * TAU,
-    path: [], repath: 0, dodge: null, stuck: 0, mineCool: 2 + rng() * 2, attack: 1.5 + rng(), queue: [],
+    path: [], repath: 0, dodge: null, stuck: 0, mineCool: 2 + rng() * 2, 
   };
 }
 
@@ -16,11 +16,10 @@ export function updateAI(w, t, dt) {
   if (b.think <= 0) {
     b.think = ty.think + w.rng() * 0.06;
     const calm = w.time < ty.grace;
-    if (t.kind !== 'B') b.plan = tgt && !calm ? planShot(w, t, tgt, b.plan) : null;
+    b.plan = tgt && !calm ? planShot(w, t, tgt, b.plan) : null;
     if (ty.speed) watch(w, t);
   }
-  if (t.kind === 'B') boss(w, t, tgt, dt);
-  else aim(w, t, tgt, dt);
+  aim(w, t, tgt, dt);
   if (ty.mines && tgt) lay(w, t, tgt, dt);
   if (ty.speed) roam(w, t, tgt, dt);
 }
@@ -108,7 +107,7 @@ function watch(w, t) {
   if (b.dodge) return;
   for (const m of w.mines) {
     const d = Math.hypot(t.x - m.x, t.y - m.y);
-    if (d < 100 && (m.fuse >= 0 || (m.team !== t.team && d < 70))) {
+    if (d < BLAST_R + 36 && (m.fuse >= 0 || (m.team !== t.team && d < 80))) {
       b.dodge = { x: (t.x - m.x) / (d || 1), y: (t.y - m.y) / (d || 1), left: 0.5 };
       b.repath = 0;
       return;
@@ -138,8 +137,8 @@ function lay(w, t, tgt, dt) {
   if (b.mineCool > 0 || t.mines >= t.type.mines || w.time < 2) return;
   const f = w.fieldTo(tgt), d = f.dist[w.cellOf(t.x, t.y)];
   if (d < 0 || d > 9 || d < 3) return;
-  if (w.mines.some((m) => Math.hypot(m.x - t.x, m.y - t.y) < 90)) return;
-  if (w.tanks.some((o) => o.alive && o !== t && o.team === t.team && Math.hypot(o.x - t.x, o.y - t.y) < 70)) return;
+  if (w.mines.some((m) => Math.hypot(m.x - t.x, m.y - t.y) < BLAST_R)) return;
+  if (w.tanks.some((o) => o.alive && o !== t && o.team === t.team && Math.hypot(o.x - t.x, o.y - t.y) < BLAST_R + 20)) return;
   if (w.dropMine(t)) { b.mineCool = t.type.mineCool + w.rng() * 2; b.repath = 0; }
 }
 
@@ -182,58 +181,10 @@ function route(w, t, tgt) {
     if (w.sees(x, y, tgt.x, tgt.y, 4)) s += ty.los;
     if (e < CELL * 3) s -= 5;
     for (const o of w.tanks) if (o !== t && o.alive && o.team === t.team && Math.hypot(o.x - x, o.y - y) < CELL * 2.5) s -= 2;
-    for (const m of w.mines) if (Math.hypot(m.x - x, m.y - y) < 80) s -= 4;
+    for (const m of w.mines) if (Math.hypot(m.x - x, m.y - y) < BLAST_R + 20) s -= 4;
     if (s > bs) { bs = s; best = i; }
   }
   for (let i = best; i >= 0 && f.from[i] >= 0; i = f.from[i]) {
     b.path.unshift({ x: ((i % COLS) + 0.5) * CELL, y: (Math.floor(i / COLS) + 0.5) * CELL });
-  }
-}
-
-function boss(w, t, tgt, dt) {
-  const b = t.brain, spec = w.boss || { moves: ['spread'] };
-  if (!tgt) return;
-  const [px, py] = leadPoint(t, tgt, 260, 0.6);
-  const want = Math.atan2(py - t.y, px - t.x);
-  t.turret = turnTo(t.turret, want, t.type.turret * (t.hp <= t.maxHp / 2 ? 1.5 : 1) * dt);
-  if (b.queue.length) {
-    const q = b.queue[0];
-    q.at -= dt;
-    if (q.at <= 0) {
-      b.queue.shift();
-      if (q.mine) w.dropMine(t);
-      else w.fire(t, q.rel ? t.turret + q.ang : q.ang, q.weapon, true);
-    }
-    return;
-  }
-  if (w.time < t.type.grace) return;
-  b.attack -= dt;
-  if (b.attack > 0) return;
-  const angry = t.hp <= t.maxHp / 2;
-  const moves = angry && spec.rage ? [...spec.moves, ...spec.rage] : spec.moves;
-  const move = moves[Math.floor(w.rng() * moves.length)];
-  b.attack = (angry ? 1.15 : 1.7) + w.rng() * 0.6;
-  const seesIt = w.sees(t.x, t.y, tgt.x, tgt.y, 5);
-  if (move === 'spread') {
-    if (!seesIt) { b.attack = 0.3; return; }
-    for (const [i, a] of [-0.24, 0, 0.24].entries()) b.queue.push({ at: i ? 0.02 : 0.05, ang: a, rel: true, weapon: 'shell' });
-  } else if (move === 'rockets') {
-    if (!seesIt) { b.attack = 0.3; return; }
-    for (let i = 0; i < 3; i++) b.queue.push({ at: i ? 0.22 : 0.1, ang: (i - 1) * 0.06, rel: true, weapon: 'rocket' });
-  } else if (move === 'ring') {
-    const base = w.rng() * TAU;
-    for (let i = 0; i < 10; i++) b.queue.push({ at: i ? 0.035 : 0.2, ang: base + i * TAU / 10, rel: false, weapon: 'rapid' });
-  } else if (move === 'bank') {
-    const wp = WEAPONS.heavy;
-    let best = null, bl = Infinity;
-    for (let i = 0; i < 90; i++) {
-      const a = (i / 90) * TAU, l = judge(w, t, a, tgt, wp, 0.6);
-      if (l > 0 && l < bl) { bl = l; best = a; }
-    }
-    if (best === null) { b.attack = 0.4; return; }
-    b.queue.push({ at: 0.15, ang: best, rel: false, weapon: 'heavy' });
-  } else if (move === 'mines') {
-    if (t.mines >= 3) { b.attack = 0.2; return; }
-    b.queue.push({ at: 0.05, mine: true });
   }
 }

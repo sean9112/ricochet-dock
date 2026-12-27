@@ -80,8 +80,7 @@ function setMode(m) {
 }
 
 function newDemo() {
-  const pool = LEVELS.map((l, i) => i).filter((i) => !LEVELS[i].boss);
-  const n = pool[Math.floor(Math.random() * pool.length)];
+  const n = Math.floor(Math.random() * LEVELS.length);
   demo = { n, zone: ZONE_OF(n), world: new World(LEVELS[n], { demo: true, rng: seeded(Date.now() & 0xffff) }) };
   demoWait = 0;
 }
@@ -90,7 +89,6 @@ function goTitle() {
   setMode('title');
   world = null; run = null;
   hideCard();
-  $('bossbar').hidden = true;
   $('btnStart').textContent = save.run ? `繼續第 ${save.run.level + 1} 關` : '開始遊戲';
   newDemo();
   layout();
@@ -127,15 +125,13 @@ function beginLevel(retry = false) {
   const kinds = Object.keys(counts).sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
   const el = $('card');
   el.className = '';
-  el.innerHTML = `<p class="no">第 ${n + 1} 關</p><h2>${lv.boss ? lv.boss.name : lv.name}</h2><div class="chips"></div>`
+  el.innerHTML = `<p class="no">第 ${n + 1} 關</p><h2>${lv.name}</h2><div class="chips"></div>`
     + (retry ? `<p class="count">剩下 ${run.lives} 台戰車</p>` : '');
   for (const k of kinds) el.querySelector('.chips').append(chip(k, counts[k], 36));
   el.hidden = false;
   el.classList.add('skip');
-  $('bossbar').hidden = !lv.boss;
-  if (lv.boss) $('bossName').textContent = lv.boss.name;
   audio.play('start');
-  audio.song(lv.boss ? 'boss' : SONG[ZONE_OF(n)]);
+  audio.song(SONG[ZONE_OF(n)]);
   audio.intensity(1);
   setLayers(world.enemies.map((t) => t.kind));
 }
@@ -168,7 +164,7 @@ function fight() {
   phase = 'fight';
   hideCard();
   audio.play('go');
-  audio.intensity(LEVELS[run.level].boss ? 3 : 2);
+  audio.intensity(2);
 }
 
 function levelClear() {
@@ -212,7 +208,6 @@ function advance() {
 let again = null, resultAt = 0;
 function finish(title, text, stats, label, action) {
   hideCard();
-  $('bossbar').hidden = true;
   $('resTitle').textContent = title;
   $('resText').textContent = text;
   $('resStats').innerHTML = stats.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
@@ -242,8 +237,7 @@ function hud(force) {
   const left = {};
   let sum = 0;
   for (const t of world.enemies) { left[t.kind] = (left[t.kind] || 0) + 1; sum++; }
-  const boss = world.tanks.find((t) => t.kind === 'B'), bossHp = boss ? (boss.alive ? Math.max(0, boss.hp) : 0) : -1;
-  const key = [run.level, run.lives, JSON.stringify(left), innerWidth, body.className, bossHp].join();
+  const key = [run.level, run.lives, JSON.stringify(left), innerWidth, body.className].join();
   if (key === hudKey && !force) return;
   hudKey = key;
   $('levelNo').textContent = `${run.level + 1}`;
@@ -256,7 +250,6 @@ function hud(force) {
   total.textContent = `敵 ×${sum}`;
   $('foes').replaceChildren(...Object.keys(left).sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).map((k) => chip(k, left[k], 30)), total);
   $('foes').hidden = !sum;
-  if (boss) $('bossHp').style.width = `${(bossHp / boss.maxHp) * 100}%`;
 }
 
 const pan = (x) => Math.max(-0.8, Math.min(0.8, (x / W - 0.5) * 1.6)) || 0;
@@ -295,11 +288,11 @@ function events(w, quiet) {
       case 'blast': audio.play('explode', pp, 1, true); break;
       case 'hit': audio.play('hit', pp, 1); if (ev.by === p) run.hits++; hud(true); break;
       case 'kill':
-        audio.play('explode', pp, 1, ev.big);
+        audio.play('explode', pp, 1);
         if (ev.tank.team === 1 && phase === 'fight' && p.alive) {
           run.kills++;
           run.dead.add(ev.tank.no);
-          if (ev.by === p) { run.hits++; freeze = Math.max(freeze, ev.big ? 0.25 : 0.06); }
+          if (ev.by === p) { run.hits++; freeze = Math.max(freeze, 0.06); }
         }
         break;
     }
@@ -333,6 +326,7 @@ function tick(dt) {
   if (aim && p.alive && phase !== 'intro') p.turret = Math.atan2(aim.y - p.y, aim.x - p.x);
   lastAim = aim;
   const nowS = performance.now() / 1000;
+  for (let k = input.takeMines(); k > 0; k--) if (live && !world.dropMine(p)) audio.play('empty');
   for (const s of input.takeShots()) queued.push({ s, until: nowS + 0.35 });
   if (queued.length > 3) queued.splice(0, queued.length - 3);
   while (queued.length && (!live || nowS > queued[0].until)) queued.shift();
@@ -360,8 +354,7 @@ function tick(dt) {
       if (run.lives > 0) showCard(`<h2>被擊毀了</h2><p class="count">剩下 ${run.lives} 台戰車</p>`);
     } else if (!world.enemies.length) levelClear();
     else {
-      const n = world.enemies.length, boss = world.enemies.some((t) => t.kind === 'B');
-      audio.intensity(boss ? 3 : n === 1 ? 3 : 2);
+      audio.intensity(world.enemies.length === 1 ? 3 : 2);
       setLayers(world.enemies.map((t) => t.kind));
     }
   } else if ((timer -= dt) <= 0) advance();
@@ -503,6 +496,7 @@ const on = (id, fn, sound = 'click') => $(id).addEventListener('click', (e) => {
 on('btnSound', () => { toggleMute(); $('btnSound').blur(); });
 on('btnFull', () => { toggleFull(); $('btnFull').blur(); });
 on('btnPause', () => pause());
+$('btnMine').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); audio.unlock(); input.mine(); });
 on('btnResume', () => setMode('play'));
 on('btnRestart', restart);
 on('btnQuit', goTitle, 'back');
@@ -517,7 +511,7 @@ on('btnLevels', () => {
   const zones = ['白晝', '黃昏', '夜晚'];
   $('levelGrid').innerHTML = zones.map((z, k) => { const [a, b] = ZONE_RANGE[k]; return `<h3>${z}　${a + 1}–${b}</h3><div class="grid">${LEVELS.slice(a, b).map((l, j) => {
     const i = a + j, open = i <= max, best = save.best[i];
-    return `<button type="button" data-n="${i}" class="${i === cur ? 'now' : ''} ${l.boss ? 'boss' : ''}" ${open ? '' : 'disabled'}><b>${i + 1}</b>${open ? l.name : '未解鎖'}<small>${best ? `最佳 ${best} 秒` : open ? '尚未通過' : l.boss ? '旗艦戰' : '　'}</small></button>`;
+    return `<button type="button" data-n="${i}" class="${i === cur ? 'now' : ''}" ${open ? '' : 'disabled'}><b>${i + 1}</b>${open ? l.name : '未解鎖'}<small>${best ? `最佳 ${best} 秒` : open ? '尚未通過' : '　'}</small></button>`;
   }).join('')}</div>`; }).join('');
   $('levels').hidden = false;
   const now = $('levelGrid').querySelector('.now') || $('levelGrid').querySelector('button:not(:disabled)');

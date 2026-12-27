@@ -1,11 +1,11 @@
-import { CELL, COLS, ROWS, W, H, TANK_R, WEAPONS, TYPES } from './config.js';
+import { CELL, COLS, ROWS, W, H, TANK_R, WEAPONS, TYPES, BLAST_R } from './config.js';
 import { updateAI, newBrain } from './ai.js';
 import { wrap, turnTo } from './util.js';
 
 export const FLOOR = 0, WALL = 1, CRATE = 2, WATER = 3;
 const PI = Math.PI;
 
-const MINE_ARM = 0.8, MINE_TRIGGER = 46, MINE_FUSE = 0.55, MINE_LIFE = 14, BLAST_R = 64;
+const MINE_ARM = 0.8, MINE_TRIGGER = 50, MINE_FUSE = 0.55, MINE_LIFE = 14;
 
 export class World {
   constructor(level, opt = {}) {
@@ -22,7 +22,6 @@ export class World {
     this.nextId = 1;
     this.fields = new Map();
     this.gridVersion = 0;
-    this.boss = level.boss || null;
     this.demo = !!opt.demo;
     this.friendlyFire = opt.friendlyFire !== false;
     this.spawns = [[], []];
@@ -35,12 +34,11 @@ export class World {
         else if (ch === 'x') { this.grid[i] = CRATE; this.crates.set(i, 2); }
         else if (ch === 'P') this.player = this.addTank('player', c, r, 0, !!opt.demo);
         else if (ch === 'a' || ch === 'b') this.spawns[ch === 'a' ? 0 : 1].push({ x: (c + 0.5) * CELL, y: (r + 0.5) * CELL });
-        else if ((ch >= '1' && ch <= '9') || ch === 'B') {
+        else if (ch >= '1' && ch <= '9') {
           const id = no++;
           if (opt.dead && opt.dead.has(id)) continue;
           const t = this.addTank(ch, c, r, 1, true);
           t.no = id;
-          if (ch === 'B' && this.boss) { t.hp = t.maxHp = this.boss.hp; t.name = this.boss.name; }
         }
       }
     });
@@ -255,16 +253,13 @@ export class World {
     }
   }
 
-  fire(t, ang, weapon = t.type.weapon, free = false) {
-    if (!t.alive) return false;
-    if (!free) {
-      if (t.cool > 0) return false;
-      if (t.live >= t.type.max) { if (!t.ai) { this.events.push({ e: 'empty', team: t.team, x: t.x + Math.cos(ang) * 22, y: t.y + Math.sin(ang) * 22 }); t.cool = 0.12; } return false; }
-    }
-    const w = WEAPONS[weapon], dx = Math.cos(ang), dy = Math.sin(ang), muzzle = t.type.muzzle || 22;
+  fire(t, ang) {
+    if (!t.alive || t.cool > 0) return false;
+    if (t.live >= t.type.max) { if (!t.ai) { this.events.push({ e: 'empty', team: t.team, x: t.x + Math.cos(ang) * 22, y: t.y + Math.sin(ang) * 22 }); t.cool = 0.12; } return false; }
+    const weapon = t.type.weapon, w = WEAPONS[weapon], dx = Math.cos(ang), dy = Math.sin(ang), muzzle = t.type.muzzle || 22;
     const block = this.cast(t.x, t.y, dx, dy, muzzle, w.r);
     if (block) {
-      if (!free) t.cool = 0.15;
+      t.cool = 0.15;
       this.events.push({ e: 'blocked', x: t.x + dx * block.t, y: t.y + dy * block.t, team: t.team, tank: t });
       return false;
     }
@@ -275,10 +270,8 @@ export class World {
     };
     this.bullets.push(b);
     t.live++;
-    if (!free) {
-      t.shots++;
-      t.cool = t.type.burst && t.shots % t.type.burst ? t.type.burstGap : t.type.cool;
-    }
+    t.shots++;
+    t.cool = t.type.burst && t.shots % t.type.burst ? t.type.burstGap : t.type.cool;
     t.recoil = 1;
     this.events.push({ e: 'fire', x: b.x, y: b.y, dx, dy, look: w.look, team: t.team, tank: t });
     return true;
@@ -377,11 +370,11 @@ export class World {
     if (t.hp > 0) { this.events.push({ e: 'hit', x: t.x, y: t.y, tank: t, by }); return; }
     t.alive = false;
     t.vx = t.vy = 0;
-    this.events.push({ e: 'kill', x: t.x, y: t.y, tank: t, by, big: t.kind === 'B', dx: b ? b.dx : 0, dy: b ? b.dy : 0 });
+    this.events.push({ e: 'kill', x: t.x, y: t.y, tank: t, by, dx: b ? b.dx : 0, dy: b ? b.dy : 0 });
   }
 
   dropMine(t) {
-    if (t.mines >= t.type.mines && t.kind !== 'B') return false;
+    if (t.mines >= t.type.mines) return false;
     const m = { id: this.nextId++, x: t.x, y: t.y, owner: t, team: t.team, age: 0, fuse: -1, alive: true };
     this.mines.push(m);
     t.mines++;
@@ -400,7 +393,7 @@ export class World {
     this.events.push({ e: 'blast', x, y, r: R });
     for (const t of this.tanks) {
       if (!this.friendlyFire && owner && t.team === owner.team) continue;
-      if (t.alive && Math.hypot(t.x - x, t.y - y) < R + t.r * 0.4) this.damage(t, owner, t.kind === 'B' ? 2 : 1, null);
+      if (t.alive && Math.hypot(t.x - x, t.y - y) < R + t.r * 0.4) this.damage(t, owner, 1, null);
     }
     for (const b of this.bullets) if (b.alive && Math.hypot(b.x - x, b.y - y) < R) this.endBullet(b, 'pop');
     for (const i of [...this.crates.keys()]) {

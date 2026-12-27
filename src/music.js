@@ -37,14 +37,6 @@ const SONGS = {
     snare: ['x.x.o.x.x.x.o.x.', 'x.x.o.x.x.x.o.xx', 'x.x.o.x.x.x.o.x.', 'x.x.o.x.r...r...'],
     kick: 'x.......x.......',
   },
-  boss: {
-    bpm: 138, swing: 0,
-    chords: ['C3 Eb3 G3', 'Ab2 C3 Eb3', 'Bb2 D3 F3', 'G2 B2 D3', 'C3 Eb3 G3', 'F2 Ab2 C3', 'G2 B2 D3', 'G2 B2 D3'],
-    melody: 'C5:2 C5:1 C5:1 G5:4 Eb5:2 D5:2 C5:4 | Ab4:2 C5:2 Eb5:4 Ab5:6 G5:2 | F5:2 F5:1 F5:1 Bb5:4 Ab5:2 G5:2 F5:4 | D5:4 G5:4 B4:8 | C5:2 C5:1 C5:1 Eb6:4 D6:2 C6:2 G5:4 | Ab5:4 F5:4 C6:4 Ab5:4 | G5:2 Ab5:2 G5:2 F5:2 Eb5:2 D5:2 B4:4 | D5:4 F5:4 G5:8',
-    counter: 'r:8 G5:4 C6:4 | C6:8 Eb6:8 | r:8 F5:4 D6:4 | B5:8 D6:8 | r:8 G6:4 Eb6:4 | F6:8 C6:8 | B5:8 D6:8 | G6:8 F6:4 D6:4',
-    snare: ['o.xxo.xxo.xxo.xx', 'o.xxo.xxo.xxr.r.', 'o.xxo.xxo.xxo.xx', 'r...r...r.r.r.r.'],
-    kick: 'x..xx...x..xx...',
-  },
 };
 
 function parse(line) {
@@ -75,9 +67,11 @@ export function createMusic(ctx, bus) {
   const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), nd = noise.getChannelData(0);
   for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
 
+  let amp = 1;
   const out = (send, pan = 0) => {
     const g = ctx.createGain();
     let n = g;
+    if (amp !== 1) { const a = ctx.createGain(); a.gain.value = amp; g.connect(a); n = a; }
     if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); n = p; }
     n.connect(level);
     if (send) { const s = ctx.createGain(); s.gain.value = send; n.connect(s); s.connect(verb); }
@@ -186,6 +180,7 @@ export function createMusic(ctx, bus) {
 
   let song = null, step = 0, next = 0, timer = 0, heat = 1, paused = false, parts = new Map(), queued = null, lead = [], crowd = 0;
   const RANK = ['1', '2', '3', '4', '5', '6', '7', '9', '8'], VOICES = 3;
+  const TIER = Object.fromEntries(RANK.map((k, i) => [k, 0.5 + i * 0.16]));
   const pick = () => {
     lead = [...parts].filter(([kd]) => RANK.includes(kd)).sort((x, y) => RANK.indexOf(y[0]) - RANK.indexOf(x[0])).slice(0, VOICES);
     crowd = [...parts.values()].reduce((a, n) => a + n, 0);
@@ -216,6 +211,7 @@ export function createMusic(ctx, bus) {
     const tone = (j) => c[((j % 3) + 3) % 3];
     const under = (m) => { for (let d = 3; d < 10; d++) if (c.some((x) => (((x - (m - d)) % 12) + 12) % 12 === 0)) return m - d; return m - 5; };
     for (const [kind, n] of lead) {
+      amp = TIER[kind] || 1;
       switch (kind) {
         case '1':
           if (n === 1) { if (k === 0) inst.tuba(t, low, beat * 6, 0.13); else if (k === 8) inst.tuba(t, low + 7, beat * 6, 0.12); }
@@ -262,11 +258,10 @@ export function createMusic(ctx, bus) {
           break;
       }
     }
-    if (parts.has('B')) {
-      if (cnt) inst.trumpet(t, cnt[0] - 12, cnt[1] * beat, 0.045, -0.2);
-      if (k % 4 === 0) inst.tuba(t, k % 8 === 0 ? low : low + 7, beat * 3, 0.14);
-      if (k === 0) inst.cymbal(t, 0.06);
-    }
+    amp = 1;
+    const top = lead.length ? RANK.indexOf(lead[0][0]) : -1;
+    if (top >= 5 && heat >= 2 && (k === 6 || k === 10)) inst.kick(t, 0.26);
+    if (top >= 7 && heat >= 2 && k === 12 && bar % 2 === 1) inst.roll(t, beat, drum * 0.7);
     if (crowd >= 5 && k % 4 === 3 && heat >= 2) inst.snare(t, drum * 0.35);
     if (heat >= 3 && k === 12 && bar % 2 === 1) inst.roll(t, beat, drum * 0.8);
   }

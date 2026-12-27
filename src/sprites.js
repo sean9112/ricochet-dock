@@ -243,26 +243,6 @@ const MAKERS = {
       g.fillStyle = f; disc(g, -1.5, 0, 5);
     },
   },
-  B: {
-    hull(g, t, phase) {
-      g.save(); g.scale(1.45, 1.45);
-      treads(g, 17, 12, 7.5, phase, '#22252d');
-      body(g, () => { g.beginPath(); g.moveTo(-16, -10); g.lineTo(11, -10); g.lineTo(17.5, -4); g.lineTo(17.5, 4); g.lineTo(11, 10); g.lineTo(-16, 10); g.closePath(); }, t.body, t.dark);
-      g.fillStyle = INK; g.fillRect(-14, -7.5, 9, 15);
-      g.fillStyle = t.accent; for (let y = -6; y <= 4.5; y += 3) g.fillRect(-13, y, 7, 1.4);
-      g.fillStyle = '#ffcf4a'; poly(g, [[6, -10], [10, -10], [6, 10], [2, 10]]); g.fill();
-      g.restore();
-    },
-    turret(g, t) {
-      g.save(); g.scale(1.45, 1.45);
-      barrel(g, 5, 23, 7, '#3a3f49');
-      for (const y of [-8, 8]) barrel(g, 2, 13, 3.2, '#3a3f49', y);
-      body(g, () => rr(g, -11, -9.5, 20, 19, 6), t.body, t.dark);
-      g.fillStyle = t.accent; disc(g, -2, 0, 4);
-      g.fillStyle = INK; disc(g, -2, 0, 1.6);
-      g.restore();
-    },
-  },
 };
 
 export class TankSprite {
@@ -270,7 +250,7 @@ export class TankSprite {
     this.kind = kind;
     this.type = TYPES[kind];
     this.px = Math.min(px, 4);
-    this.size = kind === 'B' ? S * 1.5 : S;
+    this.size = S;
     const m = MAKERS[kind] || MODELS.standard;
     this.hull = [0, 1].map((ph) => this.paint((g) => m.hull(g, this.type, ph)));
     this.turret = this.paint((g) => m.turret(g, this.type));
@@ -411,10 +391,10 @@ export function portrait(kind, size) {
   const c = document.createElement('canvas'), dpr = Math.min(3, window.devicePixelRatio || 1) * 1.5;
   c.width = c.height = Math.round(size * dpr);
   c.style.width = c.style.height = size + 'px';
-  const g = c.getContext('2d'), k = (size / (kind === 'B' ? 70 : 46)) * dpr;
+  const g = c.getContext('2d'), k = (size / 46) * dpr;
   g.scale(k, k);
   const spr = new TankSprite(kind, k);
-  const sz = kind === 'B' ? 70 : 46;
+  const sz = 46;
   const t = { x: sz / 2, y: sz / 2 + 4, hull: -0.6, turret: -0.6, dist: 0, recoil: 0, flash: 0 };
   g.globalAlpha = 0.25; g.fillStyle = '#000'; g.beginPath(); g.ellipse(t.x + 2, t.y + 3, sz * 0.36, sz * 0.26, 0, 0, TAU); g.fill(); g.globalAlpha = 1;
   drawTank(g, spr, t);

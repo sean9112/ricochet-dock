@@ -163,8 +163,8 @@ export class Effects {
         break;
       }
       case 'empty': if (x !== undefined) this.emit('smoke', x, y - 6, 3, { life: 380, speed: [10, 26], size: 6, grow: 1.6, alpha: 0.55, color: 0xdcd6ee, fade: 'smoke', face: false }); break;
-      case 'kill': this.explode(x, y, ev.tank, ev.big ? 1.8 : 1); break;
-      case 'blast': this.explode(x, y, null, 1.4); break;
+      case 'kill': this.explode(x, y, ev.tank, 1); break;
+      case 'blast': this.explode(x, y, null, ev.r / 46); break;
       case 'mine': this.emit('smoke', x, y, 4, { life: 500, speed: [5, 20], size: 9, grow: 2, alpha: 0.5, color: 0xdcd6ee, fade: 'smoke', face: false }); break;
     }
   }
