@@ -14,10 +14,10 @@ const TOTAL = LEVELS.length;
 const SONG = ['day', 'dusk', 'night'];
 
 const KEY = 'ricochet-dock-2';
-const save = Object.assign({ unlocked: 0, best: {}, run: null, seen: '', sfx: true, music: true, guide: true, ctrl: 'tri', muted: false }, (() => {
+const save = Object.assign({ unlocked: 0, best: {}, run: null, seen: '', sfx: true, music: true, guide: true, ctrl: 'tap', muted: false }, (() => {
   try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
 })());
-if (!('ctrl' in save) || !['tri', 'tap', 'twin'].includes(save.ctrl)) save.ctrl = 'tri';
+if (save.ctrlV !== 2 || !['tri', 'tap', 'twin'].includes(save.ctrl)) { save.ctrl = 'tap'; save.ctrlV = 2; }
 delete save.twin;
 const CHECK = (n) => Math.max(0, Math.floor((n + 1) / 10) * 10 - 1);
 if (save.run && !(save.run.level < LEVELS.length)) save.run = null;
@@ -324,7 +324,7 @@ function aimPoint() {
     const a = Math.atan2(ay, ax);
     return { x: p.x + Math.cos(a) * 160, y: p.y + Math.sin(a) * 160, pad: true };
   }
-  if (input.touch && input.ctrl === 'tri') return { x: p.x + Math.cos(p.turret) * 160, y: p.y + Math.sin(p.turret) * 160, pad: true };
+  if (input.touch && (input.ctrl === 'tri' || input.ctrl === 'twin')) return { x: p.x + Math.cos(p.turret) * 160, y: p.y + Math.sin(p.turret) * 160, pad: true };
   if (input.touch) {
     const t = input.aimTouch;
     return t ? view.toWorld(t.x, t.y) : null;
@@ -496,7 +496,7 @@ function toggleMute() {
   store();
   $('btnSound').classList.toggle('muted', save.muted);
 }
-const CTRL = { tri: '三指', tap: '點擊', twin: '雙搖桿' };
+const CTRL = { tap: '點擊', tri: '三指', twin: '雙搖桿' };
 const TOGGLE = { sfx: '音效', music: '音樂', guide: '彈道線' };
 function syncToggles() {
   for (const b of document.querySelectorAll('[data-set]')) {
@@ -507,6 +507,7 @@ function syncToggles() {
   }
   if (input) input.ctrl = save.ctrl;
   document.body.dataset.ctrl = save.ctrl;
+  $('ctrlTip').querySelector('b').textContent = CTRL[save.ctrl];
   audio.sfx = save.sfx;
   audio.music = save.music;
 }
@@ -539,6 +540,7 @@ for (const b of document.querySelectorAll('[data-set]')) b.addEventListener('cli
   save[k] = !save[k]; store(); syncToggles();
 });
 on('btnSettings', () => { $('settings').hidden = false; });
+on('ctrlTip', () => { $('settings').hidden = false; });
 on('btnStart', () => { const r = save.run; if (r) startRun(r.level, r.lives); else startRun(0); });
 on('btnLevels', () => {
   const max = unlocked(), cur = save.run ? save.run.level : -1;
