@@ -525,7 +525,7 @@ $('levelGrid').addEventListener('click', (e) => {
   if (b && !b.disabled) { audio.unlock(); audio.play('click'); startRun(Number(b.dataset.n)); }
 });
 const MOVE = { 0: '固定', 50: '緩慢', 100: '中速', 150: '快速' };
-const ARM = { shell: '砲彈', rapid: '速射彈', rocket: '火箭', lance: '火箭' };
+const ARM = { shell: '砲彈', rocket: '火箭', lance: '火箭' };
 const pips = (n, of) => `<span class="pips">${Array.from({ length: of }, (_, i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('')}</span>`;
 on('btnCodex', () => {
   const list = $('codexList'), all = location.hash === '#all';
@@ -536,7 +536,7 @@ on('btnCodex', () => {
     if (known(k)) {
       d.innerHTML = `<b>${t.name}${t.stealth ? '<em>隱形</em>' : ''}</b><dl>`
         + `<dt>移動</dt><dd>${pips([0, 50, 100, 150].indexOf(t.speed), 3)}<small>${MOVE[t.speed]}</small></dd>`
-        + `<dt>彈速</dt><dd>${pips(wp.speed >= 400 ? 3 : wp.speed > 260 ? 2 : 1, 3)}<small>${ARM[t.weapon]}</small></dd>`
+        + `<dt>彈速</dt><dd>${pips(wp.speed >= 400 ? 2 : 1, 2)}<small>${ARM[t.weapon]}</small></dd>`
         + `<dt>彈數</dt><dd>${pips(t.max, 5)}</dd>`
         + `<dt>反彈</dt><dd>${pips(wp.bounces, 2)}</dd>`
         + `<dt>地雷</dt><dd>${pips(t.mines, 5)}</dd></dl>`;

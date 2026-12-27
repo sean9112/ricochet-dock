@@ -11,7 +11,6 @@ export const BLAST_R = 92;
 
 export const WEAPONS = {
   shell: { speed: 245, bounces: 1, r: 4, crate: 1, look: 'shell' },
-  rapid: { speed: 285, bounces: 1, r: 3.5, crate: 1, look: 'shell' },
   rocket: { speed: 450, bounces: 0, r: 4.5, crate: 2, look: 'rocket' },
   lance: { speed: 450, bounces: 2, r: 4.5, crate: 2, look: 'rocket' },
 };
@@ -48,7 +47,7 @@ export const TYPES = {
     keep: 4, los: -1, wander: 6,
   }),
   5: tank({
-    name: '連珠', speed: SPEED.slow, weapon: 'rapid', max: 5,
+    name: '連珠', speed: SPEED.slow, weapon: 'shell', max: 5,
     body: '#f28c28', dark: '#8f4a0c', accent: '#ffe0b8',
     keep: 7, los: 1.5,
   }),
