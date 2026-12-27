@@ -16,8 +16,8 @@ export const WEAPONS = {
   lance: { speed: 450, bounces: 2, r: 4.5, look: 'rocket' },
 };
 
-export const SPEED = { fixed: 0, slow: 50, mid: 100, fast: 150 };
-const dodgeOf = (speed) => ({ 0: 0, 50: 0.3, 100: 0.6, 150: 0.9 })[speed];
+export const SPEED = { fixed: 0, slow: 50, fast: 150 };
+const dodgeOf = (speed) => ({ 0: 0, 50: 0.3, 150: 0.9 })[speed];
 const AI = { think: 0.1, grace: 0.9, cool: 0.14, err: 0.02, lead: 0.8, bank: 40, keep: 6, los: 0, wander: 3, turret: 4, mines: 0 };
 const tank = (o) => ({ r: TANK_R, ...AI, dodge: dodgeOf(o.speed), ...o });
 
@@ -63,7 +63,7 @@ export const TYPES = {
     turret: 4, keep: 5, los: -1, wander: 2,
   }),
   8: tank({
-    name: '雙戟', speed: SPEED.mid, weapon: 'rocket', max: 2, mines: 2,
+    name: '雙戟', speed: SPEED.fast, weapon: 'rocket', max: 2, mines: 2,
     body: '#2f3542', dark: '#121620', accent: '#3de0d8',
     keep: 6, los: 1.5,
   }),
