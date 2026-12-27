@@ -1,0 +1,564 @@
+import { TYPES, ORDER, STEP, START_LIVES, BONUS_EVERY, W, H } from './config.js';
+import { LEVELS, ZONE_OF } from './levels.js';
+import { World } from './world.js';
+import { Stage, fit } from './stage.js';
+import { createInput } from './input.js';
+import { audio } from './audio.js';
+import { portrait } from './sprites.js';
+import { seeded } from './util.js';
+
+const $ = (id) => document.getElementById(id);
+const body = document.body, root = document.documentElement, host = $('stage');
+let view = null, input = null, game = null, dpr = 1;
+const TOTAL = LEVELS.length;
+const SONG = ['day', 'dusk', 'night'];
+
+const KEY = 'ricochet-dock-2';
+const save = Object.assign({ unlocked: 0, best: {}, run: null, sfx: true, music: true, guide: true, muted: false }, (() => {
+  try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
+})());
+const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
+const unlocked = () => (location.hash === '#all' ? TOTAL - 1 : Math.min(save.unlocked, TOTAL - 1));
+
+let mode = 'title', phase = '', timer = 0, world = null, run = null, demo = null, demoWait = 0;
+let slow = 1, slowFor = 0, freeze = 0, clock = 0, lastAim = null;
+
+const size = () => ({ cw: Math.max(1, host.clientWidth), ch: Math.max(1, host.clientHeight) });
+const insets = () => {
+  const cs = getComputedStyle($('probe')), n = (k) => parseFloat(cs[k]) || 0;
+  return { t: n('paddingTop'), r: n('paddingRight'), b: n('paddingBottom'), l: n('paddingLeft') };
+};
+const sideHud = (cw, ch) => ch < 560 && cw > ch * 1.45;
+function region(cw, ch) {
+  const i = insets();
+  if (sideHud(cw, ch)) {
+    const col = 92;
+    return { x: col + i.l, y: 6 + i.t, w: cw - col * 2 - i.l - i.r, h: ch - 12 - i.t - i.b };
+  }
+  const top = (cw < 640 ? 54 : 60) + i.t, side = 8;
+  return { x: side + i.l, y: top, w: cw - side * 2 - i.l - i.r, h: ch - top - 10 - i.b };
+}
+function resize() {
+  if (!game) return;
+  const { cw, ch } = size();
+  dpr = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(9e6 / (cw * ch)));
+  const w = Math.round(cw * dpr), h = Math.round(ch * dpr);
+  if (game.scale.width !== w || game.scale.height !== h) game.scale.resize(w, h);
+  game.scale.setZoom(1 / dpr);
+  layout(true);
+}
+function layout(keep) {
+  if (!view) return;
+  const { cw, ch } = size();
+  body.classList.toggle('side', sideHud(cw, ch));
+  const w = mode === 'title' || !world ? demo && demo.world : world;
+  if (!w) return;
+  const opt = { cw, ch, dpr, keepDecals: keep };
+  if (mode === 'title' || !world) {
+    const r = { x: 0, y: 0, w: cw, h: ch }, rot = fit(r, true) > fit(r, false) * 1.1;
+    view.setWorld(w, { ...opt, zone: demo.zone, number: demo.n + 1, region: r, rotate: rot });
+    input.rotated = rot;
+    return;
+  }
+  const r = region(cw, ch), rot = fit(r, true) > fit(r, false) * 1.12;
+  input.rotated = rot;
+  view.setWorld(world, { ...opt, zone: ZONE_OF(run.level), number: run.level + 1, region: r, rotate: rot });
+}
+
+function setMode(m) {
+  mode = m;
+  body.dataset.mode = m;
+  for (const id of ['levels', 'codex']) $(id).hidden = true;
+  $('pause').hidden = m !== 'pause';
+  $('result').hidden = m !== 'result';
+  input.active = m === 'play';
+  if (m === 'play' && document.activeElement && document.activeElement !== body) document.activeElement.blur();
+  if (m === 'pause') { $('btnResume').focus(); audio.pauseSong(true); }
+  if (m === 'play') audio.pauseSong(false);
+  if (m === 'result') $('btnAgain').focus();
+}
+
+function newDemo() {
+  const pool = LEVELS.map((l, i) => i).filter((i) => !LEVELS[i].boss);
+  const n = pool[Math.floor(Math.random() * pool.length)];
+  demo = { n, zone: ZONE_OF(n), world: new World(LEVELS[n], { demo: true, rng: seeded(Date.now() & 0xffff) }) };
+  demoWait = 0;
+}
+
+function goTitle() {
+  setMode('title');
+  world = null; run = null;
+  hideCard();
+  $('bossbar').hidden = true;
+  $('btnStart').textContent = save.run ? `繼續第 ${save.run.level + 1} 關` : '開始遊戲';
+  newDemo();
+  layout();
+  audio.song('title');
+  audio.intensity(1);
+}
+
+function startRun(level, lives = START_LIVES) {
+  run = { level, lives, dead: new Set(), kills: 0, shots: 0, hits: 0, time: 0, deaths: 0 };
+  beginLevel();
+}
+
+function remember() {
+  save.unlocked = Math.max(save.unlocked, run.level);
+  save.run = { level: run.level, lives: run.lives };
+  store();
+}
+
+const seenBefore = (n, kind) => LEVELS.slice(0, n).some((l) => l.map.join('').includes(kind));
+
+function beginLevel(retry = false) {
+  const n = run.level, lv = LEVELS[n];
+  remember();
+  world = new World(lv, { dead: run.dead });
+  if (!retry) { run.time = 0; run.shots = 0; run.hits = 0; }
+  phase = 'intro';
+  timer = retry ? 1.1 : 1.9;
+  slow = 1; slowFor = 0; freeze = 0;
+  setMode('play');
+  layout();
+  hud(true);
+  const counts = {};
+  for (const t of world.enemies) counts[t.kind] = (counts[t.kind] || 0) + 1;
+  const kinds = Object.keys(counts).sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
+  const fresh = retry ? [] : kinds.filter((k) => k !== 'B' && !seenBefore(n, k));
+  const el = $('card');
+  el.className = '';
+  el.innerHTML = `<p class="no">第 ${n + 1} 關・${['白晝', '黃昏', '夜晚'][ZONE_OF(n)]}</p><h2>${lv.boss ? lv.boss.name : lv.name}</h2><div class="chips"></div>`
+    + fresh.map((k) => `<p class="new">新敵人 <b>${TYPES[k].name}</b>：${TYPES[k].desc}</p>`).join('')
+    + `<p class="count">${retry ? `剩下 ${run.lives} 台戰車` : '準備'}</p>`;
+  for (const k of kinds) el.querySelector('.chips').append(chip(k, counts[k], 36));
+  el.hidden = false;
+  el.classList.add('skip');
+  if (fresh.length) timer += 1;
+  $('bossbar').hidden = !lv.boss;
+  if (lv.boss) $('bossName').textContent = lv.boss.name;
+  audio.play('start');
+  audio.song(lv.boss ? 'boss' : SONG[ZONE_OF(n)]);
+  audio.intensity(1);
+}
+
+function hideCard() {
+  const el = $('card');
+  el.classList.remove('skip');
+  if (el.hidden) return;
+  el.classList.add('out');
+  setTimeout(() => { if (el.classList.contains('out')) el.hidden = true; }, 300);
+}
+function showCard(html, cls = '') {
+  const el = $('card');
+  el.className = cls;
+  el.innerHTML = html;
+  el.hidden = false;
+}
+
+$('card').addEventListener('click', () => {
+  if (mode === 'play' && phase === 'intro' && timer > 0.6) { timer = 0.6; const c = document.querySelector('#card .count'); if (c) { c.dataset.go = '1'; c.textContent = '開火！'; } }
+});
+function fight() {
+  phase = 'fight';
+  hideCard();
+  audio.play('go');
+  audio.intensity(LEVELS[run.level].boss ? 3 : 2);
+}
+
+function levelClear() {
+  phase = 'clear';
+  timer = 2.6;
+  slow = 0.25; slowFor = 0.9;
+  for (const b of world.bullets) world.endBullet(b, 'pop');
+  for (const m of world.mines) { m.alive = false; m.owner.mines--; }
+  world.mines.length = 0;
+  const n = run.level, bonus = (n + 1) % BONUS_EVERY === 0 && n < TOTAL - 1;
+  if (bonus) run.lives++;
+  const t = run.time, best = save.best[n];
+  if (!best || t < best) save.best[n] = Math.round(t * 10) / 10;
+  save.unlocked = Math.max(save.unlocked, Math.min(TOTAL - 1, n + 1));
+  store();
+  const acc = run.shots ? Math.round((run.hits / run.shots) * 100) : 0;
+  showCard(`<p class="no">第 ${n + 1} 關</p><h2>清空泊位</h2><div class="chips"><span>⏱ ${t.toFixed(1)} 秒</span><span>命中率 ${acc}%</span></div>${bonus ? '<p class="new">獲得一台備用戰車</p>' : ''}`, 'big');
+  audio.stopSong(0.5);
+  audio.play('clear');
+  if (bonus) audio.play('bonus');
+}
+
+function advance() {
+  if (phase === 'clear') {
+    if (run.level + 1 >= TOTAL) {
+      save.run = null; store();
+      audio.play('victory');
+      return finish('港灣平定', `三十個泊位全部清空，總共擊毀 ${run.kills} 台戰車。`, [], '從第 1 關再玩一次', () => startRun(0));
+    }
+    run.level++;
+    run.dead = new Set();
+    return beginLevel();
+  }
+  if (run.lives > 0) return beginLevel(true);
+  const lv = run.level;
+  save.run = { level: lv, lives: START_LIVES };
+  store();
+  finish('戰車全毀', `撐到第 ${lv + 1} 關「${LEVELS[lv].name}」。`, [['擊毀', run.kills], ['抵達', `${lv + 1} 關`], ['陣亡', run.deaths]], `從第 ${lv + 1} 關再來`, () => startRun(lv));
+}
+
+let again = null;
+function finish(title, text, stats, label, action) {
+  hideCard();
+  $('bossbar').hidden = true;
+  $('resTitle').textContent = title;
+  $('resText').textContent = text;
+  $('resStats').innerHTML = stats.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  $('btnAgain').textContent = label;
+  again = action;
+  setMode('result');
+}
+
+const iconCache = {};
+function icon(kind, size) {
+  const key = kind + size;
+  if (!iconCache[key]) iconCache[key] = portrait(kind, size);
+  const src = iconCache[key], c = document.createElement('canvas');
+  c.width = src.width; c.height = src.height; c.style.cssText = src.style.cssText;
+  c.getContext('2d').drawImage(src, 0, 0);
+  return c;
+}
+function chip(kind, n, size) {
+  const s = document.createElement('span');
+  s.append(icon(kind, size), `×${n}`);
+  return s;
+}
+
+$('ammo').innerHTML = '<i></i>'.repeat(TYPES.player.max);
+let hudKey = '';
+function hud(force) {
+  if (!run || !world) return;
+  const left = {};
+  let sum = 0;
+  for (const t of world.enemies) { left[t.kind] = (left[t.kind] || 0) + 1; sum++; }
+  const ammo = TYPES.player.max - world.player.live;
+  const boss = world.enemies.find((t) => t.kind === 'B');
+  const key = [run.level, run.lives, ammo, JSON.stringify(left), innerWidth, body.className, boss ? boss.hp : -1].join();
+  if (key === hudKey && !force) return;
+  hudKey = key;
+  $('levelNo').textContent = `${run.level + 1}`;
+  $('levelName').textContent = LEVELS[run.level].name;
+  const lives = $('lives');
+  if (run.lives > 3 || innerWidth < 640 || body.classList.contains('side')) lives.replaceChildren(chip('player', run.lives, body.classList.contains('side') ? 26 : 30));
+  else lives.replaceChildren(...Array.from({ length: Math.max(1, run.lives) }, (_, i) => { const c = icon('player', 30); if (i >= run.lives) c.style.opacity = '.25'; return c; }));
+  [...$('ammo').children].forEach((p, i) => p.classList.toggle('out', i >= ammo));
+  $('ammo').setAttribute('aria-label', `可發射子彈 ${ammo} 發`);
+  const total = document.createElement('span');
+  total.className = 'sum';
+  total.textContent = `敵 ×${sum}`;
+  $('foes').replaceChildren(...Object.keys(left).sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).map((k) => chip(k, left[k], 30)), total);
+  $('foes').hidden = !sum;
+  if (boss) $('bossHp').style.width = `${(boss.hp / boss.maxHp) * 100}%`;
+}
+
+const pan = (x) => Math.max(-0.8, Math.min(0.8, (x / W - 0.5) * 1.6)) || 0;
+function events(w, quiet) {
+  const p = w.player;
+  for (const ev of w.events) {
+    view.handle(ev);
+    if (quiet) continue;
+    const pp = ev.x === undefined ? 0 : pan(ev.x);
+    const near = p && ev.x !== undefined ? Math.max(0.45, 1 - Math.hypot(ev.x - p.x, ev.y - p.y) / 900) : 1;
+    switch (ev.e) {
+      case 'fire':
+        if (ev.team === 0) { audio.play(ev.look === 'shell' ? 'shoot' : ev.look, pp, 1); run.shots++; }
+        else audio.play(ev.look === 'shell' ? 'enemyShoot' : ev.look, pp, 0.75 * near);
+        break;
+      case 'bounce': audio.play('bounce', pp, near, 1 - ev.y / H); break;
+      case 'pop': audio.play('pop', pp, 0.7 * near); break;
+      case 'blocked': audio.play('blocked', pp, ev.team ? 0.4 : 0.9); break;
+      case 'clash': audio.play('clash', pp, 1); break;
+      case 'crate': audio.play('crate', pp, near); break;
+      case 'crateBreak': audio.play('crateBreak', pp, 1); break;
+      case 'empty': if (ev.team === 0) audio.play('empty'); break;
+      case 'mine': audio.play('mine', pp, near); break;
+      case 'fuse': audio.play('fuse', pp, 1); break;
+      case 'blast': audio.play('explode', pp, 1, true); break;
+      case 'hit': audio.play('hit', pp, 1); if (ev.by === p) run.hits++; hud(true); break;
+      case 'kill':
+        audio.play('explode', pp, 1, ev.big);
+        if (ev.tank.team === 1) {
+          run.kills++;
+          run.dead.add(ev.tank.no);
+          if (ev.by === p) { run.hits++; freeze = Math.max(freeze, ev.big ? 0.25 : 0.06); }
+        }
+        break;
+    }
+  }
+  w.events.length = 0;
+}
+
+function aimPoint() {
+  const p = world.player;
+  if (input.pad.active && Math.hypot(input.pad.ax, input.pad.ay) > 0.3) {
+    let ax = input.pad.ax, ay = input.pad.ay;
+    if (input.rotated) [ax, ay] = [-ay, ax];
+    const a = Math.atan2(ay, ax);
+    return { x: p.x + Math.cos(a) * 160, y: p.y + Math.sin(a) * 160, pad: true };
+  }
+  if (input.touch) {
+    const t = input.aimTouch;
+    return t ? view.toWorld(t.x, t.y) : null;
+  }
+  return input.mouse.seen ? view.toWorld(input.mouse.x, input.mouse.y) : null;
+}
+
+function tick(dt) {
+  const p = world.player;
+  let [x, y] = input.axis();
+  if (input.rotated) [x, y] = [-y, x];
+  const live = phase === 'fight' && p.alive;
+  p.input.x = live ? x : 0;
+  p.input.y = live ? y : 0;
+  const aim = aimPoint();
+  if (aim && p.alive && phase !== 'intro') p.turret = Math.atan2(aim.y - p.y, aim.x - p.x);
+  lastAim = aim;
+  for (const s of input.takeShots()) {
+    if (!live) continue;
+    let ang = p.turret;
+    if (!s.pad) { const a = view.toWorld(s.sx, s.sy); ang = Math.atan2(a.y - p.y, a.x - p.x); }
+    p.turret = ang;
+    world.fire(p, ang);
+  }
+  if (phase === 'intro') {
+    timer -= dt;
+    if (timer <= 0) fight();
+    return;
+  }
+  world.step(dt);
+  if (phase === 'fight') run.time += dt;
+  events(world);
+  if (phase === 'fight') {
+    if (!p.alive) {
+      phase = 'dead'; timer = 2.2; slow = 0.3; slowFor = 0.7;
+      run.lives--; run.deaths++;
+      audio.stopSong(0.4);
+      audio.play('lose');
+      if (run.lives > 0) showCard(`<h2>被擊毀了</h2><p class="count">剩下 ${run.lives} 台戰車</p>`);
+    } else if (!world.enemies.length) levelClear();
+    else {
+      const n = world.enemies.length, boss = world.enemies.some((t) => t.kind === 'B');
+      audio.intensity(boss ? 3 : n === 1 ? 3 : 2);
+    }
+  } else if ((timer -= dt) <= 0) advance();
+}
+
+function demoTick(dt) {
+  const w = demo.world;
+  w.step(dt);
+  events(w, true);
+  if (!w.player.alive || !w.enemies.length) {
+    demoWait += dt;
+    if (demoWait > 2.5) { newDemo(); layout(); }
+  }
+}
+
+let acc = 0;
+function frame(real) {
+  clock += real;
+  input.update();
+  let dt = real;
+  if (mode === 'play') {
+    if (slowFor > 0) { slowFor -= real; dt *= slow; }
+    if (freeze > 0) { freeze -= real; dt = 0; }
+    acc += dt;
+    let n = 0;
+    while (acc >= STEP && mode === 'play' && n++ < 12) { tick(STEP); acc -= STEP; }
+    if (n >= 12) acc = 0;
+    hud();
+  } else if (mode === 'title' && demo) {
+    acc += real;
+    let n = 0;
+    while (acc >= STEP && n++ < 12) { demoTick(STEP); acc -= STEP; }
+    if (n >= 12) acc = 0;
+  }
+  if (view.world) {
+    let aim = null;
+    if (mode === 'play' && world && world.player.alive && phase !== 'clear') {
+      const a = lastAim;
+      if (a) aim = { ...a, guide: save.guide && phase === 'fight', cursor: !a.pad && !input.touch, left: TYPES.player.max - world.player.live, max: TYPES.player.max };
+    }
+    const still = mode === 'pause' || mode === 'result';
+    view.draw(still ? 0 : (mode === 'play' ? dt : real), aim, still ? 0 : mode === 'play' ? dt / (real || 1) : 1);
+  }
+  if (mode === 'play' && phase === 'intro') {
+    const c = document.querySelector('#card .count');
+    if (c && timer < 1.2 && !c.dataset.go) { c.dataset.go = '1'; c.textContent = '開火！'; }
+  }
+}
+
+function pause() { if (mode === 'play') setMode('pause'); else if (mode === 'pause') setMode('play'); }
+addEventListener('keydown', (e) => {
+  audio.unlock();
+  if (e.repeat) return;
+  if (e.code === 'KeyP' || e.code === 'Escape') {
+    const open = ['levels', 'codex'].find((id) => !$(id).hidden);
+    if (open) { $(open).hidden = true; audio.play('back'); }
+    else pause();
+  } else if (e.code === 'KeyM') toggleMute();
+  else if (e.code === 'KeyF' && canFull) toggleFull();
+  else if (e.code === 'KeyR' && mode === 'pause') restart();
+});
+addEventListener('pointerdown', () => audio.unlock(), true);
+addEventListener('blur', () => { if (mode === 'play' && !fullBusy) setMode('pause'); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play') setMode('pause'); });
+
+const UA = navigator.userAgent;
+const iOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
+const installed = matchMedia('(display-mode: fullscreen), (display-mode: standalone)');
+const standalone = () => navigator.standalone === true || installed.matches;
+const fullEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+const canFull = !iOS && !!(root.requestFullscreen || root.webkitRequestFullscreen);
+let fullBusy = false;
+function syncFull() {
+  const on = !!fullEl() || standalone();
+  body.classList.toggle('full', on);
+  const b = $('btnFull');
+  b.hidden = !canFull || standalone();
+  b.setAttribute('aria-pressed', String(!!fullEl()));
+  b.setAttribute('aria-label', fullEl() ? '離開全螢幕' : '全螢幕');
+  b.title = fullEl() ? '離開全螢幕' : '全螢幕';
+}
+async function toggleFull() {
+  if (fullBusy) return;
+  fullBusy = true;
+  try {
+    if (fullEl()) await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else {
+      await (root.requestFullscreen || root.webkitRequestFullscreen).call(root, { navigationUI: 'hide' });
+      if (matchMedia('(pointer: coarse)').matches && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+    }
+  } catch {}
+  finally { fullBusy = false; syncFull(); }
+}
+document.addEventListener('fullscreenchange', () => { syncFull(); settle(); });
+document.addEventListener('webkitfullscreenchange', () => { syncFull(); settle(); });
+installed.addEventListener('change', syncFull);
+
+let settleTimers = [];
+function unscroll() {
+  if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+  const se = document.scrollingElement;
+  if (se && (se.scrollTop || se.scrollLeft)) { se.scrollTop = 0; se.scrollLeft = 0; }
+}
+function settle() {
+  settleTimers.forEach(clearTimeout);
+  unscroll();
+  resize();
+  settleTimers = [100, 300, 600, 1000].map((ms) => setTimeout(() => { unscroll(); resize(); }, ms));
+}
+addEventListener('resize', settle);
+addEventListener('orientationchange', settle);
+if (screen.orientation) screen.orientation.addEventListener('change', settle);
+if (window.visualViewport) visualViewport.addEventListener('resize', settle);
+addEventListener('scroll', unscroll, { passive: true });
+new ResizeObserver(() => resize()).observe(host);
+
+function toggleMute() {
+  save.muted = !save.muted;
+  audio.muted = save.muted;
+  store();
+  $('btnSound').classList.toggle('muted', save.muted);
+}
+function syncToggles() {
+  for (const [id, k, label] of [['btnSfx', 'sfx', '音效'], ['btnMusic', 'music', '音樂'], ['btnGuide', 'guide', '彈道線']]) {
+    $(id).setAttribute('aria-pressed', String(save[k]));
+    $(id).innerHTML = `${label}<small>${save[k] ? '開' : '關'}</small>`;
+  }
+  audio.sfx = save.sfx;
+  audio.music = save.music;
+}
+function restart() {
+  if (!run) return;
+  run.dead = new Set();
+  beginLevel();
+}
+
+const on = (id, fn, sound = 'click') => $(id).addEventListener('click', (e) => { audio.unlock(); audio.play(sound); fn(e); });
+on('btnSound', () => { toggleMute(); $('btnSound').blur(); });
+on('btnFull', () => { toggleFull(); $('btnFull').blur(); });
+on('btnPause', () => pause());
+on('btnResume', () => setMode('play'));
+on('btnRestart', restart);
+on('btnQuit', goTitle, 'back');
+on('btnHome', goTitle, 'back');
+on('btnAgain', () => again && again());
+on('btnSfx', () => { save.sfx = !save.sfx; store(); syncToggles(); });
+on('btnMusic', () => { save.music = !save.music; store(); syncToggles(); });
+on('btnGuide', () => { save.guide = !save.guide; store(); syncToggles(); });
+on('btnStart', () => { const r = save.run; if (r) startRun(r.level, r.lives); else startRun(0); });
+on('btnLevels', () => {
+  const max = unlocked(), cur = save.run ? save.run.level : -1;
+  const zones = ['白晝', '黃昏', '夜晚'];
+  $('levelGrid').innerHTML = zones.map((z, k) => `<h3>${z}　${k * 10 + 1}–${k * 10 + 10}</h3><div class="grid">${LEVELS.slice(k * 10, k * 10 + 10).map((l, j) => {
+    const i = k * 10 + j, open = i <= max, best = save.best[i];
+    return `<button type="button" data-n="${i}" class="${i === cur ? 'now' : ''} ${l.boss ? 'boss' : ''}" ${open ? '' : 'disabled'}><b>${i + 1}</b>${open ? l.name : '未解鎖'}<small>${best ? `最佳 ${best} 秒` : open ? '尚未通過' : l.boss ? '旗艦戰' : '　'}</small></button>`;
+  }).join('')}</div>`).join('');
+  $('levels').hidden = false;
+  const now = $('levelGrid').querySelector('.now') || $('levelGrid').querySelector('button:not(:disabled)');
+  if (now) { now.scrollIntoView({ block: 'center' }); now.focus(); }
+});
+$('levelGrid').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (b && !b.disabled) { audio.unlock(); audio.play('click'); startRun(Number(b.dataset.n)); }
+});
+on('btnCodex', () => {
+  const list = $('codexList');
+  list.replaceChildren();
+  const met = (k) => LEVELS.slice(0, unlocked() + 1).some((l) => l.map.join('').includes(k));
+  for (const k of [...ORDER, 'B']) {
+    const li = document.createElement('li'), d = document.createElement('div'), known = met(k);
+    li.className = known ? '' : 'locked';
+    d.innerHTML = known ? `<b>${TYPES[k].name}</b><p>${TYPES[k].desc}</p>` : '<b>？？？</b><p>還沒遇過。</p>';
+    li.append(icon(k, 64), d);
+    list.append(li);
+  }
+  $('codex').hidden = false;
+});
+for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => { audio.play('back'); b.closest('.panel').hidden = true; });
+for (const p of [$('levels'), $('codex')]) p.addEventListener('click', (e) => { if (e.target === p) p.hidden = true; });
+
+audio.muted = save.muted;
+$('btnSound').classList.toggle('muted', save.muted);
+syncToggles();
+syncFull();
+
+function boot(scene) {
+  view = scene;
+  input = createInput(game.canvas, $('stick'));
+  input.on('pause', pause);
+  input.on('touch', (on) => { body.classList.toggle('touch', on); });
+  body.classList.toggle('touch', input.touch);
+  view.onFrame = frame;
+  resize();
+  goTitle();
+  body.classList.add('ready');
+  const fonts = document.fonts ? document.fonts.load('900 40px "Noto Sans TC"', '跳彈碼頭你0123456789') : Promise.resolve();
+  fonts.then(() => { view.stale = true; layout(true); }, () => {});
+}
+
+{
+  const { cw, ch } = size();
+  dpr = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(9e6 / (cw * ch)));
+  game = new Phaser.Game({
+    type: Phaser.AUTO,
+    parent: host,
+    width: Math.round(cw * dpr),
+    height: Math.round(ch * dpr),
+    backgroundColor: '#14202e',
+    banner: false,
+    scale: { mode: Phaser.Scale.NONE, zoom: 1 / dpr },
+    input: { keyboard: false, mouse: false, touch: false, gamepad: false },
+    audio: { noAudio: true },
+    render: { antialias: true, powerPreference: 'high-performance' },
+    scene: [new Stage(boot)],
+  });
+}
+
+window.__game = { get world() { return world; }, get mode() { return mode; }, get phase() { return phase; }, get run() { return run; }, startRun, get view() { return view; }, get game() { return game; } };
