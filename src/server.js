@@ -217,7 +217,7 @@ export class Server {
 
   tick() {
     const now = this.now(), m = this.match;
-    for (const L of [...this.links.values()]) if (now - L.seen > SILENT) { this.out([L.cid], { t: 'bye', why: 'timeout' }); this.disconnect(L.cid); }
+    for (const L of [...this.links.values()]) if (L.cid !== 'L' && now - L.seen > SILENT) { this.out([L.cid], { t: 'bye', why: 'timeout' }); this.disconnect(L.cid); }
     if (m) {
       let n = 0;
       while (!m.over && this.simT + STEP <= now && n < 240) {

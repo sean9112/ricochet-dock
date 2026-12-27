@@ -5,6 +5,7 @@ import { Effects, teamColor, hexNum } from './effects.js';
 
 const P = window.Phaser;
 const DECAL_K = 2, LIGHT_K = 0.5;
+const LAST = { tread: [7, 4], scorch: [12, 6], dot: [12, 6] };
 const TINT = [0x47e0ff, 0xff3b3b, 0x4dff8f], LIGHT = [0x9fe8ff, 0xff8a6a, 0xa8ffc4], LABEL = ['#bfefff', '#ffc2c2', '#c6ffd8'];
 const MID_Y = (H + MB - MT) / 2;
 
@@ -48,6 +49,7 @@ export class Stage extends P.Scene {
     this.drift = null;
     this.glints = this.add.particles(0, 0, 'sparkle', { emitting: false }).setDepth(-2990);
     this.decals = this.add.renderTexture(0, 0, W * DECAL_K, H * DECAL_K).setOrigin(0).setScale(1 / DECAL_K).setDepth(-900);
+    Object.assign(this, { marks: [], age: 0, wt: 0, soon: Infinity, built: -1 });
     this.shadowG = this.add.graphics().setDepth(-800);
     this.mineG = this.add.graphics().setDepth(-690);
     this.trailG = this.add.graphics().setDepth(2600);
@@ -230,7 +232,7 @@ export class Stage extends P.Scene {
         for (const k of this.textures.getTextureKeys()) if (k.startsWith(tag + '-')) this.textures.remove(k);
         this.made.delete(tag);
       }
-      if (!(keepDecals && !fresh)) { this.decals.clear(); this.decals.render(); this.fx.clear(); }
+      if (!(keepDecals && !fresh)) { this.decals.clear(); this.decals.render(); this.fx.clear(); this.marks = []; }
     }
     this.place();
     this.showHints(hints);
@@ -339,19 +341,45 @@ export class Stage extends P.Scene {
 
   handle(ev) {
     this.fx.event(ev);
-    const d = this.decals, k = DECAL_K;
+    const k = DECAL_K;
     if (ev.e === 'kill' || ev.e === 'blast') {
       const m = ev.e === 'blast' ? 1.2 : 1;
       for (let i = 0; i < 6; i++) {
         const x = ev.x + (Math.random() - 0.5) * 26 * m, y = ev.y + (Math.random() - 0.5) * 20 * m, r = (14 + Math.random() * 16) * m;
-        d.stamp('scorch', undefined, x * k, y * k, { scale: (r * 2 * k) / 64, alpha: 0.75, tint: 0x3b3570 });
+        this.mark('scorch', x * k, y * k, { scale: (r * 2 * k) / 64, alpha: 0.75, tint: 0x3b3570 });
       }
-      this.dirty = true;
     }
     if (ev.e === 'crateBreak') {
-      for (let i = 0; i < 8; i++) d.stamp('dot', undefined, (ev.x + (Math.random() - 0.5) * 36) * k, (ev.y + (Math.random() - 0.5) * 36) * k, { scaleX: k, scaleY: k * 0.25, rotation: Math.random() * TAU, tint: hexNum(this.zone.wood[2]), alpha: 0.45 + Math.random() * 0.3 });
-      this.dirty = true;
+      for (let i = 0; i < 8; i++) this.mark('dot', (ev.x + (Math.random() - 0.5) * 36) * k, (ev.y + (Math.random() - 0.5) * 36) * k, { scaleX: k, scaleY: k * 0.25, rotation: Math.random() * TAU, tint: hexNum(this.zone.wood[2]), alpha: 0.45 + Math.random() * 0.3 });
     }
+  }
+
+  mark(key, x, y, o) {
+    const [hold, fade] = LAST[key], at = this.age;
+    this.marks.push({ key, x, y, o, a: o.alpha, hold: at + hold, gone: at + hold + fade, fade });
+    this.decals.stamp(key, undefined, x, y, o);
+    this.soon = Math.min(this.soon, at + hold);
+    this.dirty = true;
+  }
+
+  ageMarks(w) {
+    const step = w.time - this.wt;
+    if (step > 0 && step < 1) this.age += step;
+    this.wt = w.time;
+    const now = this.age;
+    if (now < this.soon || now - this.built < 0.1) return;
+    this.built = now;
+    this.decals.clear();
+    let soon = Infinity;
+    this.marks = this.marks.filter((m) => {
+      if (now >= m.gone) return false;
+      m.o.alpha = now < m.hold ? m.a : m.a * (m.gone - now) / m.fade;
+      this.decals.stamp(m.key, undefined, m.x, m.y, m.o);
+      soon = Math.min(soon, now < m.hold ? m.hold : now);
+      return true;
+    });
+    this.soon = soon;
+    this.dirty = true;
   }
 
   visibility(t, dt) {
@@ -368,8 +396,7 @@ export class Stage extends P.Scene {
     if (t.mark === undefined) t.mark = t.dist;
     if (t.dist - t.mark < 5) return;
     t.mark = t.dist;
-    this.decals.stamp('tread', undefined, t.x * DECAL_K, t.y * DECAL_K, { scale: DECAL_K / 2, rotation: t.hull, alpha: t.type.stealth ? 0.17 : 0.1, tint: hexNum(this.zone.shadowC) });
-    this.dirty = true;
+    this.mark('tread', t.x * DECAL_K, t.y * DECAL_K, { scale: DECAL_K / 2, rotation: t.hull, alpha: t.type.stealth ? 0.17 : 0.1, tint: hexNum(this.zone.shadowC) });
   }
 
   draw(dt, aim, rate = 1) {
@@ -469,6 +496,7 @@ export class Stage extends P.Scene {
       this.you.setPosition(p.x, p.y - lift).setVisible(true);
     } else if (this.you) this.you.setVisible(false);
 
+    this.ageMarks(w);
     if (this.dirty) { this.decals.render(); this.dirty = false; }
     this.glows.end(); this.bulletPool.end(); this.minePool.end(); this.flames.end();
   }

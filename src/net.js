@@ -72,7 +72,16 @@ export async function hostRoom(onLocal) {
     conn.on('close', gone);
     conn.on('error', gone);
   });
-  peer.on('disconnected', () => { if (!closed) peer.reconnect(); });
+  let again = 0;
+  const relink = () => {
+    clearTimeout(again);
+    if (closed || peer.destroyed || !peer.disconnected) return;
+    try { peer.reconnect(); } catch {}
+    again = setTimeout(relink, 4000);
+  };
+  peer.on('disconnected', relink);
+  peer.on('error', () => { if (!closed && peer.disconnected) { clearTimeout(again); again = setTimeout(relink, 2000); } });
+  peer.on('open', () => clearTimeout(again));
   worker.postMessage({ k: 'open', cid: 'L', every: 0 });
   return {
     code,
@@ -97,8 +106,8 @@ export async function joinRoom(code, { onMessage, onClose }) {
     const conn = peer.connect(PREFIX + code, { reliable: true, serialization: 'raw' });
     let open = false, done = false, fastSend = null;
     const finish = (why) => { if (done) return; done = true; peer.destroy(); if (open) onClose(why); else reject({ type: why }); };
-    const timer = setTimeout(() => finish('timeout'), 15000);
-    peer.on('error', (err) => finish(err.type === 'peer-unavailable' ? 'notfound' : err.type || 'network'));
+    const timer = setTimeout(() => finish('timeout'), 12000);
+    peer.on('error', (err) => { if (!open) finish(err.type === 'peer-unavailable' ? 'notfound' : err.type || 'network'); });
     const onText = (text) => { const msg = parse(text); if (msg) onMessage(msg); };
     conn.on('open', () => {
       open = true;

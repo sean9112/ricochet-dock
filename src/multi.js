@@ -55,6 +55,7 @@ export function createMulti(ctx) {
   const { $, audio, W } = ctx;
   let client = null, link = null, hosting = null, code = '', stage = 'off', lastWorld = null;
   let queued = [], lobbyKey = '', dead = null, overAt = 0, cardKey = '', retry = 0, leaving = false, lock = null;
+  let token = 0, retryTimer = 0, hiddenAt = 0, parked = false;
   const now = () => performance.now() / 1000;
 
   const msg = (text) => { $('mpMsg').textContent = text || ''; };
@@ -89,6 +90,11 @@ export function createMulti(ctx) {
   function busy(on) { for (const id of ['mpCreate', 'mpJoin', 'mpRename']) $(id).disabled = on; }
 
   function makeClient(send) {
+    token++;
+    parked = false;
+    leaving = false;
+    clearTimeout(retryTimer);
+    retry = 0;
     client = new Client({ id: sessionId(), name: myName(), now, send });
     lastWorld = null; lobbyKey = ''; dead = null; overAt = 0;
   }
@@ -126,19 +132,45 @@ export function createMulti(ctx) {
   }
 
   async function connect() {
-    link = await joinRoom(code, { onMessage: (m) => client && client.receive(m), onClose: (why) => lost(why) });
-    retry = 0;
+    const my = token;
+    let l = null;
+    l = await joinRoom(code, {
+      onMessage: (m) => { if (l && link === l && client) client.receive(m); },
+      onClose: (why) => { if (l && link === l) lost(why); },
+    });
+    if (my !== token || leaving || !client) { l.close(); throw { type: 'stale' }; }
+    if (link) link.close();
+    link = l;
+    client.heard = now();
     client.hello();
   }
 
   function lost(why) {
+    const l = link;
     link = null;
-    if (leaving || !client) return;
-    if (retry >= 4) return quit(WHY.lost);
-    retry++;
-    ctx.showCard('<h2>重新連線中</h2>', '');
-    setTimeout(() => { if (client && !leaving) connect().then(() => ctx.hideCard(), () => lost(why)); }, 800 * retry);
+    if (l) l.close();
+    if (leaving || !client || hosting) return;
+    if (why === 'notfound' && retry >= 3) return quit(WHY.lost);
+    if (++retry > 8) return quit(WHY.lost);
+    if (cardKey !== 'retry') { ctx.showCard('<h2>重新連線中</h2>', ''); cardKey = 'retry'; }
+    const my = token;
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(() => {
+      if (my !== token || leaving || !client) return;
+      connect().catch((e) => { if (my === token && e.type !== 'stale') lost(e.type); });
+    }, retry === 1 ? 150 : Math.min(4000, 500 * retry));
   }
+
+  setInterval(() => {
+    if (!client || hosting) return;
+    if (link) client.beat();
+    if (link && client.heard && now() - client.heard > 6) lost('timeout');
+  }, 1000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+    if (client && !hosting && link && hiddenAt && Date.now() - hiddenAt > 8000) lost('timeout');
+    hiddenAt = 0;
+  });
 
   function enter() {
     $('mpName').hidden = true;
@@ -161,6 +193,8 @@ export function createMulti(ctx) {
 
   function quit(text) {
     leaving = true;
+    token++;
+    clearTimeout(retryTimer);
     if (client && !hosting && link) client.leave();
     const l = link, h = hosting;
     if (h) h.close();
@@ -279,13 +313,17 @@ export function createMulti(ctx) {
 
   function note(n) {
     switch (n.e) {
+      case 'welcome':
+        retry = 0;
+        if (cardKey === 'retry') { ctx.hideCard(); cardKey = ''; }
+        break;
       case 'room':
         if (stage === 'lobby') renderLobby();
         if (stage === 'game') awayNotes();
         if (client.room.phase === 'lobby' && stage === 'game' && !(client.match && client.match.over)) toLobby();
         if (stage === 'result') $('nrBack').disabled = client.room.phase !== 'lobby';
         break;
-      case 'bye': quit(WHY[n.why] || WHY.lost); break;
+      case 'bye': if (n.why === 'timeout' && !hosting) lost('timeout'); else quit(WHY[n.why] || WHY.lost); break;
       case 'dead': dead = { at: now(), by: n.by }; break;
       case 'spawn': dead = null; ctx.hideCard(); cardKey = ''; break;
       case 'round': {
@@ -463,6 +501,7 @@ export function createMulti(ctx) {
     hud();
     if (stage !== 'game') return;
     const m = client.match;
+    if (cardKey === 'retry') return;
     if (client.heard && now() - client.heard > 2.5) { if (cardKey !== 'wait') { ctx.showCard('<h2>等待房主</h2>', ''); cardKey = 'wait'; } return; }
     if (cardKey === 'wait') { ctx.hideCard(); cardKey = ''; }
     if (m.over) { if (overAt && now() > overAt) result(); return; }
@@ -495,7 +534,14 @@ export function createMulti(ctx) {
   $('nmLeave').addEventListener('click', () => { audio.play('back'); quit(); });
   $('nrBack').addEventListener('click', () => { audio.play('click'); if (client && client.room && client.room.phase === 'lobby') toLobby(); });
   $('nrLeave').addEventListener('click', () => { audio.play('back'); quit(); });
-  addEventListener('pagehide', () => { if (client) { leaving = true; if (link) { client.leave(); link.close(); } if (hosting) hosting.close(); } });
+  addEventListener('pagehide', () => {
+    if (!client) return;
+    if (hosting) return quit();
+    clearTimeout(retryTimer);
+    if (link) { client.leave(); const l = link; link = null; l.close(); }
+    parked = true;
+  });
+  addEventListener('pageshow', (e) => { if (e.persisted && parked && client && !leaving) { parked = false; retry = 0; lost('parked'); } });
 
   return {
     open, frame, menu, quit,

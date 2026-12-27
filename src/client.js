@@ -301,9 +301,14 @@ export class Client {
     if (gone) w.mines = w.mines.filter((m) => m.alive);
   }
 
-  frame(real) {
+  beat() {
     const now = this.now();
     if (now - this.lastPing > (this.samples.length < 4 ? 0.4 : 1)) { this.lastPing = now; this.send({ t: 'ping', c: now, rtt: this.rtt }, true); }
+  }
+
+  frame(real) {
+    const now = this.now();
+    this.beat();
     const w = this.world;
     if (!w) return;
     const p = w.player, running = this.match && !this.match.over && this.clock() >= 0;
