@@ -176,7 +176,50 @@ function brass(notes, vol) {
 
 const last = new Map();
 
+const burns = new Map();
+function burnVoice() {
+  const now = ctx.currentTime, src = ctx.createBufferSource(), g = ctx.createGain(), flutter = ctx.createGain();
+  src.buffer = noise; src.loop = true;
+  const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 700 + R() * 250; bp.Q.value = 0.8;
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 240;
+  const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 3800;
+  const lowG = ctx.createGain(), hiG = ctx.createGain();
+  lowG.gain.value = 1.4; hiG.gain.value = 0.18;
+  src.connect(bp); bp.connect(g);
+  src.connect(lp); lp.connect(lowG); lowG.connect(g);
+  src.connect(hp); hp.connect(hiG); hiG.connect(g);
+  const lfo = ctx.createOscillator(), depth = ctx.createGain();
+  lfo.type = 'triangle'; lfo.frequency.value = 17 + R() * 8; depth.gain.value = 0.22;
+  lfo.connect(depth); depth.connect(flutter.gain); flutter.gain.value = 0.78;
+  g.gain.setValueAtTime(0, now);
+  g.connect(flutter);
+  let node = flutter, panner = null;
+  if (ctx.createStereoPanner) { panner = ctx.createStereoPanner(); flutter.connect(panner); node = panner; }
+  node.connect(sfx);
+  src.start(now, R() * 1.5); lfo.start(now);
+  return { src, lfo, g, panner, bp, base: bp.frequency.value };
+}
+function burnStop(v) {
+  const now = ctx.currentTime;
+  v.g.gain.cancelScheduledValues(now);
+  v.g.gain.setTargetAtTime(0, now, 0.04);
+  v.src.stop(now + 0.3); v.lfo.stop(now + 0.3);
+}
+
 export const audio = {
+  burn(list) {
+    if (!ctx) return;
+    const on = ctx.state === 'running' && sfxOn && !muted, now = ctx.currentTime, seen = new Set();
+    if (on) for (const [key, pan, vol, pitch] of list) {
+      seen.add(key);
+      let v = burns.get(key);
+      if (!v) { v = burnVoice(); burns.set(key, v); v.g.gain.setTargetAtTime(0.09 * vol, now, 0.02); }
+      else v.g.gain.setTargetAtTime(0.09 * vol, now, 0.05);
+      if (v.panner) v.panner.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan)), now, 0.05);
+      v.bp.frequency.setTargetAtTime(v.base * pitch, now, 0.08);
+    }
+    for (const [key, v] of burns) if (!seen.has(key)) { burnStop(v); burns.delete(key); }
+  },
   prepare() { if (!ctx) try { build(); } catch { ctx = null; } },
   unlock() {
     if (!ctx && !build()) return;

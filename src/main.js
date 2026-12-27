@@ -76,7 +76,7 @@ function setMode(m) {
   if (m === 'play' && document.activeElement && document.activeElement !== body) document.activeElement.blur();
   if (m === 'pause') { $('btnResume').focus(); audio.pauseSong(true); }
   if (m === 'play') audio.pauseSong(false);
-  if (m === 'result') $('btnAgain').focus();
+  if (m === 'result') { resultAt = performance.now(); $('btnAgain').focus(); }
 }
 
 function newDemo() {
@@ -209,7 +209,7 @@ function advance() {
   finish('戰車全毀', `撐到第 ${lv + 1} 關「${LEVELS[lv].name}」。`, [['擊毀', run.kills], ['抵達', `${lv + 1} 關`], ['陣亡', run.deaths]], `從第 ${lv + 1} 關再來`, () => startRun(lv));
 }
 
-let again = null;
+let again = null, resultAt = 0;
 function finish(title, text, stats, label, action) {
   hideCard();
   $('bossbar').hidden = true;
@@ -260,6 +260,17 @@ function hud(force) {
 }
 
 const pan = (x) => Math.max(-0.8, Math.min(0.8, (x / W - 0.5) * 1.6)) || 0;
+function burners() {
+  if (mode !== 'play' || !world) return [];
+  const p = world.player, out = [];
+  for (const b of world.bullets) {
+    if (!b.alive || b.look !== 'rocket') continue;
+    const d = p ? Math.hypot(b.x - p.x, b.y - p.y) : 400;
+    const toward = p ? -((p.x - b.x) * b.dx + (p.y - b.y) * b.dy) / (d || 1) : 0;
+    out.push([b, pan(b.x), Math.max(0.35, 1 - d / 800), 1 - toward * 0.06]);
+  }
+  return out;
+}
 function events(w, quiet) {
   const p = w.player;
   for (const ev of w.events) {
@@ -394,6 +405,7 @@ function frame(real) {
     const still = mode === 'pause' || mode === 'result';
     view.draw(still ? 0 : (mode === 'play' ? dt : real), aim, still ? 0 : mode === 'play' ? dt / (real || 1) : 1);
   }
+  audio.burn(burners());
   if (mode === 'play' && phase === 'intro') {
     const c = document.querySelector('#card .count');
     if (c && timer < 1.2 && !c.dataset.go) { c.dataset.go = '1'; c.textContent = '開火！'; }
@@ -495,7 +507,7 @@ on('btnResume', () => setMode('play'));
 on('btnRestart', restart);
 on('btnQuit', goTitle, 'back');
 on('btnHome', goTitle, 'back');
-on('btnAgain', () => again && again());
+on('btnAgain', () => { if (performance.now() - resultAt > 800 && again) again(); });
 on('btnSfx', () => { save.sfx = !save.sfx; store(); syncToggles(); });
 on('btnMusic', () => { save.music = !save.music; store(); syncToggles(); });
 on('btnGuide', () => { save.guide = !save.guide; store(); syncToggles(); });
