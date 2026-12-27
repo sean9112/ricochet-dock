@@ -15,7 +15,7 @@ LEVELS.forEach((lv, n) => {
   if (reach.filter((d) => d >= 0).length < 40) problems.push(`${tag}: 玩家活動範圍太小`);
   for (const t of w.enemies) {
     const c = Math.floor(t.x / CELL), r = Math.floor(t.y / CELL), who = `${tag} ${t.type.name}(${c},${r})`;
-    if (!lv.melee && w.sees(t.x, t.y, p.x, p.y, 4)) problems.push(`${who} 開場看得到玩家`);
+    if (!lv.melee && !lv.open && w.sees(t.x, t.y, p.x, p.y, 4)) problems.push(`${who} 開場看得到玩家`);
     if (Math.hypot(t.x - p.x, t.y - p.y) < CELL * 5.5) problems.push(`${who} 離玩家太近`);
     if (t.type.speed && !(reach[r * COLS + c] > 0)) problems.push(`${who} 走不到玩家`);
   }

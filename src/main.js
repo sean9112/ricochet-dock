@@ -81,7 +81,7 @@ function setMode(m) {
 }
 
 function newDemo() {
-  const pool = LEVELS.map((l, i) => i).filter((i) => !LEVELS[i].tutorial && !LEVELS[i].melee);
+  const pool = LEVELS.map((l, i) => i).filter((i) => !LEVELS[i].tutorial && !LEVELS[i].melee && !LEVELS[i].open);
   const n = pool[Math.floor(Math.random() * pool.length)];
   demo = { n, zone: ZONE_OF(n), world: new World(LEVELS[n], { demo: true, rng: seeded(Date.now() & 0xffff) }) };
   demoWait = 0;
