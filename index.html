@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>跳彈碼頭</title>
-<meta name="description" content="俯視角坦克射擊網頁遊戲。子彈會在貨櫃之間反彈，算好角度從掩體後方出手。30 關、9 種敵方戰車，支援鍵盤滑鼠、手把與觸控。">
+<meta name="description" content="俯視角坦克射擊網頁遊戲。子彈會在貨櫃之間反彈，算好角度從掩體後方出手。30 關、9 種敵方戰車，可以開房間和朋友最多 5 對 5 對戰，支援鍵盤滑鼠、手把與觸控。">
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#c9f6f1">
 <meta name="color-scheme" content="only light">
@@ -30,6 +30,7 @@
     <div class="pill" id="where"><b id="levelNo"></b><span id="levelName"></span></div>
   </div>
   <div class="group">
+    <div class="pill" id="score" aria-label="比分"></div>
     <div class="pill" id="foes" aria-label="剩餘敵人"></div>
     <div class="pill" id="lives"></div>
     <button class="icon" id="btnFull" type="button" aria-label="全螢幕" title="全螢幕" aria-pressed="false"><svg viewBox="0 0 24 24"><path class="line enter" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="line exit" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button>
@@ -38,6 +39,7 @@
   </div>
 </header>
 
+<ol id="feed" aria-live="polite"></ol>
 <div id="zoneL" class="zone" aria-hidden="true"></div>
 <div id="zoneR" class="zone" aria-hidden="true"></div>
 <div id="stick" class="stick" aria-hidden="true"><i></i></div>
@@ -53,6 +55,7 @@
   <nav class="menu">
     <button class="go" id="btnStart" type="button">開始遊戲</button>
     <button id="btnLevels" type="button">選擇關卡</button>
+    <button id="btnMulti" type="button">多人對戰</button>
     <button id="btnCodex" type="button">戰車圖鑑</button>
     <button id="btnSettings" type="button">設定</button>
     <button id="ctrlTip" type="button">操作方式：<b></b>・可在設定切換</button>
@@ -97,6 +100,70 @@
       <button data-set="ctrl" type="button">操作</button>
     </div>
     <button id="btnQuit" type="button">回到標題</button>
+  </div>
+</section>
+
+<section class="panel" id="mpName" hidden>
+  <div class="sheet">
+    <header><h2>多人對戰</h2><button class="icon close" data-close type="button" aria-label="關閉"><svg viewBox="0 0 24 24"><path class="line" d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+    <form id="mpNameForm" class="step">
+      <label class="field"><span>你的名稱</span><input id="mpNameInput" maxlength="12" autocomplete="nickname" enterkeyhint="done" spellcheck="false"></label>
+      <button class="go" id="mpNameOk" type="submit">確定</button>
+    </form>
+    <div id="mpPick" class="step" hidden>
+      <p class="who"><span id="mpWho"></span><button id="mpRename" type="button">修改</button></p>
+      <button class="go" id="mpCreate" type="button">建立房間</button>
+      <form id="mpJoinForm" class="join">
+        <input id="mpCode" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="房號" aria-label="房號">
+        <button id="mpJoin" type="submit">加入</button>
+      </form>
+    </div>
+    <p id="mpMsg" class="msg" role="status"></p>
+  </div>
+</section>
+
+<section class="screen" id="lobby" aria-label="房間">
+  <div class="lobby">
+    <header class="lbTop">
+      <div class="code"><small>房號</small><b id="lbCode"></b></div>
+      <button id="lbShare" type="button">邀請</button>
+      <button id="lbLeave" type="button">離開</button>
+    </header>
+    <div class="teams">
+      <section class="team"><h3><i class="dot a"></i>A 隊</h3><ol id="lbA"></ol></section>
+      <section class="team"><h3><i class="dot b"></i>B 隊</h3><ol id="lbB"></ol></section>
+    </div>
+    <section class="bench"><h3>觀眾席</h3><ol id="lbBench"></ol></section>
+    <section class="rules" id="lbRules"></section>
+    <footer class="lbBottom">
+      <p id="lbStatus"></p>
+      <button class="go" id="lbGo" type="button"></button>
+    </footer>
+  </div>
+</section>
+
+<section class="panel" id="netMenu" hidden>
+  <div class="sheet">
+    <h2>選單</h2>
+    <button class="go" id="nmResume" type="button">回到對戰</button>
+    <div class="toggles">
+      <button data-set="sfx" type="button">音效</button>
+      <button data-set="music" type="button">音樂</button>
+      <button data-set="guide" type="button">彈道線</button>
+      <button data-set="ctrl" type="button">操作</button>
+    </div>
+    <button id="nmEnd" type="button">結束這場</button>
+    <button id="nmLeave" type="button">離開房間</button>
+  </div>
+</section>
+
+<section class="panel" id="netResult" hidden>
+  <div class="sheet">
+    <h2 id="nrTitle"></h2>
+    <p id="nrScore"></p>
+    <table id="nrTable"></table>
+    <button class="go" id="nrBack" type="button">回到房間</button>
+    <button id="nrLeave" type="button">離開</button>
   </div>
 </section>
 

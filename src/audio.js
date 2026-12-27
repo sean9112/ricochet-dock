@@ -128,6 +128,13 @@ const SOUNDS = {
   blocked(p, q) { hiss({ type: 'lowpass', f0: 600, f1: 200, dur: 0.07, vol: 0.3 * q, pan: p }); tone({ f0: 120, f1: 70, dur: 0.06, vol: 0.25 * q, pan: p }); },
   click() { tone({ type: 'triangle', f0: 880, f1: 1320, dur: 0.05, vol: 0.12 }); },
   back() { tone({ type: 'triangle', f0: 990, f1: 660, dur: 0.06, vol: 0.1 }); },
+  go() { for (const [i, f] of [523, 659, 784].entries()) tone({ type: 'square', f0: f, t: i * 0.01, dur: 0.3, vol: 0.06, send: 0.3 }); tone({ f0: 1046, dur: 0.4, vol: 0.06, send: 0.4 }); },
+  start() { brass([[0, 392], [0.12, 523], [0.24, 659], [0.36, 784, 0.6]], 0.075); },
+  clear() {
+    brass([[0, 523], [0.09, 659], [0.18, 784], [0.27, 1046, 0.7]], 0.08);
+    for (const f of [523, 659, 784, 1046]) tone({ type: 'triangle', f0: f, t: 0.27, dur: 1, vol: 0.04, send: 0.5 });
+    for (let i = 0; i < 6; i++) tone({ f0: 2093 * (1 + i * 0.25), t: 0.35 + i * 0.05, dur: 0.3, vol: 0.03, send: 0.6 });
+  },
   lose() {
     brass([[0, 392], [0.18, 370], [0.36, 349], [0.54, 294, 0.8]], 0.07);
     tone({ f0: 90, f1: 40, t: 0.54, dur: 0.6, vol: 0.4, drive: true });

@@ -111,7 +111,9 @@ export class Room {
         return true;
       case 'tank': {
         if (!host || !lobby || !TANK_OPTIONS[act.key] || !TANK_OPTIONS[act.key].includes(act.value)) return false;
-        s.tank[act.key] = act.value;
+        const next = { ...s.tank, [act.key]: act.value };
+        if (!next.max && !next.mines) return false;
+        s.tank = next;
         this.unready();
         return true;
       }
@@ -138,7 +140,7 @@ export class Room {
 
   createMatch(localId, opt = {}) {
     const s = this.state, roster = [];
-    s.slots.forEach((p, i) => { if (p) roster.push({ id: p.id, name: p.name, team: this.teamOf(i), bot: !!p.bot, local: p.id === localId }); });
+    s.slots.forEach((p, i) => { if (p) roster.push({ id: p.id, name: p.name, team: this.teamOf(i), bot: !!p.bot, local: p.id === localId, net: !p.bot && !!opt.net }); });
     return new Match(arena(s.arena), roster, { mode: s.mode, tank: { ...s.tank }, rules: { ff: s.ff }, rng: opt.rng });
   }
 }

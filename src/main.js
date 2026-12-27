@@ -7,6 +7,7 @@ import { createInput } from './input.js';
 import { audio } from './audio.js';
 import { portrait } from './sprites.js';
 import { seeded } from './util.js';
+import { createMulti } from './multi.js';
 
 const $ = (id) => document.getElementById(id);
 const body = document.body, root = document.documentElement, host = $('stage');
@@ -57,10 +58,16 @@ function layout(keep) {
   if (!view) return;
   const { cw, ch } = size();
   body.classList.toggle('side', sideHud(cw, ch));
-  const w = mode === 'title' || !world ? demo && demo.world : world;
-  if (!w) return;
   const opt = { cw, ch, dpr, keepDecals: keep };
-  if (mode === 'title' || !world) {
+  if (mode === 'net' && multi.world) {
+    const r = region(cw, ch), rot = fit(r, true) > fit(r, false) * 1.12;
+    input.rotated = rot;
+    view.setWorld(multi.world, { ...opt, zone: multi.zone, number: multi.number, region: r, rotate: rot, labels: true });
+    return;
+  }
+  const w = mode === 'title' || mode === 'lobby' || !world ? demo && demo.world : world;
+  if (!w) return;
+  if (mode === 'title' || mode === 'lobby' || !world) {
     const r = { x: 0, y: 0, w: cw, h: ch }, rot = fit(r, true) > fit(r, false) * 1.1;
     view.setWorld(w, { ...opt, zone: demo.zone, number: demo.n + 1, region: r, rotate: rot });
     input.rotated = rot;
@@ -79,10 +86,10 @@ function setMode(m) {
   $('settings').hidden = true;
   $('pause').hidden = m !== 'pause';
   $('result').hidden = m !== 'result';
-  input.active = m === 'play';
-  if (m === 'play' && document.activeElement && document.activeElement !== body) document.activeElement.blur();
+  input.active = m === 'play' || m === 'net';
+  if (input.active && document.activeElement && document.activeElement !== body) document.activeElement.blur();
   if (m === 'pause') { $('btnResume').focus(); audio.pauseSong(true); }
-  if (m === 'play') audio.pauseSong(false);
+  if (m === 'play' || m === 'net') audio.pauseSong(false);
   if (m === 'result') { resultAt = performance.now(); $('btnAgain').focus(); }
 }
 
@@ -98,6 +105,16 @@ function goTitle() {
   world = null; run = null;
   hideCard();
   $('btnStart').textContent = save.run ? `繼續第 ${save.run.level + 1} 關` : '開始遊戲';
+  newDemo();
+  layout();
+  audio.song('title');
+  audio.intensity(1);
+  setLayers([]);
+}
+
+function goLobby() {
+  world = null; run = null;
+  hideCard();
   newDemo();
   layout();
   audio.song('title');
@@ -262,11 +279,11 @@ function hud(force) {
 }
 
 const pan = (x) => Math.max(-0.8, Math.min(0.8, (x / W - 0.5) * 1.6)) || 0;
-function burners() {
-  if (mode !== 'play' || !world) return [];
-  const p = world.player, out = [];
-  for (const b of world.bullets) {
-    if (!b.alive || b.look !== 'rocket') continue;
+function burners(w) {
+  if (!w) return [];
+  const p = w.player, out = [];
+  for (const b of w.bullets) {
+    if (!b.alive || b.ghost || b.look !== 'rocket') continue;
     const d = p ? Math.hypot(b.x - p.x, b.y - p.y) : 400;
     const toward = p ? -((p.x - b.x) * b.dx + (p.y - b.y) * b.dy) / (d || 1) : 0;
     out.push([b, pan(b.x), Math.max(0.35, 1 - d / 800), 1 - toward * 0.06]);
@@ -292,7 +309,7 @@ function events(w, quiet) {
       case 'crateBreak': audio.play('crateBreak', pp, 1); break;
       case 'empty': if (ev.team === 0) audio.play('empty'); break;
       case 'mine': audio.play('mine', pp, near); break;
-      case 'fuse': audio.play('fuse', pp, 1); break;
+      case 'fuse': if (!ev.chain) audio.play('fuse', pp, 1); break;
       case 'blast': audio.play('explode', pp, 1, true); break;
       case 'kill':
         audio.play('explode', pp, 1);
@@ -307,8 +324,7 @@ function events(w, quiet) {
   w.events.length = 0;
 }
 
-function aimPoint() {
-  const p = world.player;
+function aimPoint(p) {
   if (input.pad.active && Math.hypot(input.pad.ax, input.pad.ay) > 0.3) {
     let ax = input.pad.ax, ay = input.pad.ay;
     if (input.rotated) [ax, ay] = [-ay, ax];
@@ -337,7 +353,7 @@ function tick(dt) {
   const live = phase === 'fight' && p.alive;
   p.input.x = live ? x : 0;
   p.input.y = live ? y : 0;
-  const aim = aimPoint();
+  const aim = aimPoint(p);
   if (aim && p.alive && phase !== 'intro') p.turret = Math.atan2(aim.y - p.y, aim.x - p.x);
   lastAim = aim;
   const nowS = performance.now() / 1000;
@@ -390,6 +406,8 @@ let acc = 0;
 function frame(real) {
   clock += real;
   input.update();
+  if (multi.active) multi.frame(real);
+  if (mode === 'net') { audio.burn(burners(multi.world)); return; }
   let dt = real;
   if (mode === 'play') {
     if (slowFor > 0) { slowFor -= real; dt *= slow; }
@@ -399,7 +417,7 @@ function frame(real) {
     while (acc >= STEP && mode === 'play' && n++ < 12) { tick(STEP); acc -= STEP; }
     if (n >= 12) acc = 0;
     hud();
-  } else if (mode === 'title' && demo) {
+  } else if ((mode === 'title' || mode === 'lobby') && demo) {
     acc += real;
     let n = 0;
     while (acc >= STEP && n++ < 12) { demoTick(STEP); acc -= STEP; }
@@ -414,7 +432,7 @@ function frame(real) {
     const still = mode === 'pause' || mode === 'result';
     view.draw(still ? 0 : (mode === 'play' ? dt : real), aim, still ? 0 : mode === 'play' ? dt / (real || 1) : 1);
   }
-  audio.burn(burners());
+  audio.burn(mode === 'play' ? burners(world) : []);
   if (mode === 'play' && phase === 'intro') {
     const c = document.querySelector('#card .count');
     if (c && timer < 1.2 && !c.dataset.go) { c.dataset.go = '1'; c.textContent = '開火！'; }
@@ -426,9 +444,12 @@ addEventListener('keydown', (e) => {
   audio.unlock();
   if (e.repeat) return;
   if (e.code === 'KeyP' || e.code === 'Escape') {
-    const open = ['levels', 'codex', 'settings'].find((id) => !$(id).hidden);
+    if (e.code === 'KeyP' && e.target && e.target.tagName === 'INPUT') return;
+    const open = ['levels', 'codex', 'settings', 'mpName'].find((id) => !$(id).hidden);
     if (open) { $(open).hidden = true; audio.play('back'); }
+    else if (mode === 'net') multi.menu();
     else pause();
+  } else if (e.target && e.target.tagName === 'INPUT') {
   } else if (e.code === 'KeyM') toggleMute();
   else if (e.code === 'KeyF' && canFull) toggleFull();
   else if (e.code === 'KeyR' && mode === 'pause') restart();
@@ -518,7 +539,7 @@ function restart() {
 const on = (id, fn, sound = 'click') => $(id).addEventListener('click', (e) => { audio.unlock(); audio.play(sound); fn(e); });
 on('btnSound', () => { toggleMute(); $('btnSound').blur(); });
 on('btnFull', () => { toggleFull(); $('btnFull').blur(); });
-on('btnPause', () => pause());
+on('btnPause', () => (mode === 'net' ? multi.menu() : pause()));
 $('btnMine').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); audio.unlock(); input.mine(); });
 on('btnResume', () => setMode('play'));
 on('btnRestart', restart);
@@ -538,6 +559,7 @@ for (const b of document.querySelectorAll('[data-set]')) b.addEventListener('cli
   save[k] = !save[k]; store(); syncToggles();
 });
 on('btnSettings', () => { $('settings').hidden = false; });
+on('btnMulti', () => multi.open());
 on('ctrlTip', () => { $('settings').hidden = false; });
 on('btnStart', () => { const r = save.run; if (r) startRun(r.level, r.lives); else startRun(0); });
 on('btnLevels', () => {
@@ -577,7 +599,13 @@ on('btnCodex', () => {
   $('codex').hidden = false;
 });
 for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => { audio.play('back'); b.closest('.panel').hidden = true; });
-for (const p of [$('levels'), $('codex'), $('settings')]) p.addEventListener('click', (e) => { if (e.target === p) p.hidden = true; });
+for (const p of [$('levels'), $('codex'), $('settings'), $('mpName')]) p.addEventListener('click', (e) => { if (e.target === p) p.hidden = true; });
+
+const multi = createMulti({
+  $, audio, save, W, SONG,
+  get view() { return view; }, get input() { return input; }, get mode() { return mode; },
+  setMode, layout, showCard, hideCard, goTitle, goLobby, aimPoint,
+});
 
 audio.muted = save.muted;
 $('btnSound').classList.toggle('muted', save.muted);
@@ -594,6 +622,9 @@ function boot(scene) {
   view.onFrame = frame;
   resize();
   goTitle();
+  const invite = () => { const m = /^#room=([0-9A-Za-z]{4})$/.exec(location.hash); if (m && !multi.active && mode === 'title') multi.open(m[1].toUpperCase()); };
+  invite();
+  addEventListener('hashchange', invite);
   body.classList.add('ready');
   if (!fontsReady) fontWait.then(() => { view.stale = true; layout(true); });
 }
@@ -622,4 +653,4 @@ Promise.race([fontWait, new Promise((r) => setTimeout(r, 600))]).then(() => {
   });
 });
 
-window.__game = { get world() { return world; }, get mode() { return mode; }, get phase() { return phase; }, get run() { return run; }, startRun, get view() { return view; }, get game() { return game; } };
+window.__game = { multi, get input() { return input; }, get world() { return world; }, get mode() { return mode; }, get phase() { return phase; }, get run() { return run; }, startRun, get view() { return view; }, get game() { return game; } };

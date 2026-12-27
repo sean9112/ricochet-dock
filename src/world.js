@@ -23,6 +23,7 @@ export class World {
     this.nextId = 1;
     this.fields = new Map();
     this.demo = !!opt.demo;
+    this.mirror = !!opt.mirror;
     this.friendlyFire = opt.friendlyFire !== false;
     this.spawns = [[], []];
     let no = 0;
@@ -47,7 +48,7 @@ export class World {
     for (const m of opt.roster || []) {
       const list = this.spawns[m.team], at = list[seated[m.team]++ % list.length];
       const t = this.addTank('player', Math.floor(at.x / CELL), Math.floor(at.y / CELL), m.team, !!m.bot, opt.tank);
-      Object.assign(t, { owner: m.id, name: m.name, backAt: 0, ack: 0 });
+      Object.assign(t, { owner: m.id, name: m.name, backAt: 0, ack: 0, net: !!m.net, budget: 0 });
       if (m.local) this.player = t;
     }
     for (const t of this.tanks) {
@@ -64,7 +65,7 @@ export class World {
     const t = {
       id: this.nextId++, kind, type, team, ai, r: type.r,
       x: (c + 0.5) * CELL, y: (r + 0.5) * CELL, vx: 0, vy: 0, hull: 0, turret: 0,
-      alive: true, live: 0, mines: 0, shield: 0,
+      alive: true, live: 0, mines: 0, shield: 0, epoch: 0,
       cool: 0.3 + this.rng() * 0.6, recoil: 0, dist: 0, input: { x: 0, y: 0 },
     };
     t.brain = newBrain(t, this.rng);
@@ -84,7 +85,7 @@ export class World {
       }
       if (s > bs) { bs = s; best = p; }
     }
-    Object.assign(t, { x: best.x, y: best.y, vx: 0, vy: 0, alive: true, shield: SHIELD, cool: 0.4, recoil: 0, input: { x: 0, y: 0 } });
+    Object.assign(t, { x: best.x, y: best.y, vx: 0, vy: 0, alive: true, shield: SHIELD, cool: 0.4, recoil: 0, input: { x: 0, y: 0 }, epoch: t.epoch + 1, queued: null });
     t.brain = newBrain(t, this.rng);
     const o = this.targetOf(t);
     if (o) t.hull = t.turret = Math.atan2(o.y - t.y, o.x - t.x);
@@ -172,8 +173,9 @@ export class World {
       t.cool -= dt;
       t.recoil = Math.max(0, t.recoil - dt * 5);
       if (t.shield > 0) t.shield = Math.max(0, t.shield - dt);
-      if (t.ai) updateAI(this, t, dt);
-      else this.drive(t, t.input.x, t.input.y, dt);
+      if (this.mirror) { if (t === this.player) this.drive(t, t.input.x, t.input.y, dt); }
+      else if (t.ai) updateAI(this, t, dt);
+      else if (!t.net) this.drive(t, t.input.x, t.input.y, dt);
     }
     this.separate();
     this.moveBullets(dt);
@@ -272,33 +274,34 @@ export class World {
     t.shield = 0;
     t.cool = t.type.cool;
     t.recoil = 1;
-    this.events.push({ e: 'fire', x: b.x, y: b.y, dx, dy, look: w.look, team: t.team, tank: t });
+    this.events.push({ e: 'fire', x: b.x, y: b.y, dx, dy, look: w.look, team: t.team, tank: t, b });
     return true;
+  }
+
+  stepBullet(b, dt) {
+    b.age += dt;
+    let left = b.speed * dt;
+    for (let guard = 0; left > 0 && b.alive && guard < 6 + dt * 60; guard++) {
+      const hit = this.cast(b.x, b.y, b.dx, b.dy, left, b.r);
+      const d = hit ? hit.t : left;
+      const x0 = b.x, y0 = b.y;
+      b.x += b.dx * d; b.y += b.dy * d; left -= d;
+      if (!this.mirror && this.hitTanks(b, x0, y0)) break;
+      if (!hit) break;
+      if (b.bounces > 0) {
+        b.bounces--;
+        b.bounced = true;
+        if (hit.nx) b.dx = -b.dx; else b.dy = -b.dy;
+        b.x += hit.nx * 0.02; b.y += hit.ny * 0.02;
+        this.events.push({ e: 'bounce', x: b.x, y: b.y, nx: hit.nx, ny: hit.ny, look: b.look, team: b.team, wood: hit.crate >= 0 });
+      } else this.endBullet(b, 'pop');
+    }
   }
 
   moveBullets(dt) {
     const bs = this.bullets;
-    for (const b of bs) {
-      if (!b.alive) continue;
-      b.age += dt;
-      let left = b.speed * dt;
-      for (let guard = 0; left > 0 && b.alive && guard < 6; guard++) {
-        const hit = this.cast(b.x, b.y, b.dx, b.dy, left, b.r);
-        const d = hit ? hit.t : left;
-        const x0 = b.x, y0 = b.y;
-        b.x += b.dx * d; b.y += b.dy * d; left -= d;
-        if (this.hitTanks(b, x0, y0)) break;
-        if (!hit) break;
-        if (b.bounces > 0) {
-          b.bounces--;
-          b.bounced = true;
-          if (hit.nx) b.dx = -b.dx; else b.dy = -b.dy;
-          b.x += hit.nx * 0.02; b.y += hit.ny * 0.02;
-          this.events.push({ e: 'bounce', x: b.x, y: b.y, nx: hit.nx, ny: hit.ny, look: b.look, team: b.team, wood: hit.crate >= 0 });
-        } else this.endBullet(b, 'pop');
-      }
-    }
-    for (let i = 0; i < bs.length; i++) {
+    for (const b of bs) if (b.alive) this.stepBullet(b, dt);
+    for (let i = 0; i < bs.length && !this.mirror; i++) {
       const a = bs[i];
       if (!a.alive) continue;
       for (let j = i + 1; j < bs.length; j++) {
@@ -308,13 +311,13 @@ export class World {
         if (Math.abs(a.x - b.x) < rr && Math.abs(a.y - b.y) < rr && Math.hypot(a.x - b.x, a.y - b.y) < rr) {
           this.endBullet(a);
           this.endBullet(b);
-          this.events.push({ e: 'clash', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+          this.events.push({ e: 'clash', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, a: a.id, b: b.id });
           break;
         }
       }
     }
     for (const b of bs) {
-      if (!b.alive) continue;
+      if (!b.alive || this.mirror) continue;
       for (const m of this.mines) {
         if (m.alive && Math.hypot(m.x - b.x, m.y - b.y) < b.r + 9) { this.endBullet(b); this.detonate(m); break; }
       }
@@ -344,7 +347,7 @@ export class World {
     if (!b.alive) return;
     b.alive = false;
     b.owner.live--;
-    if (e) this.events.push({ e, x: b.x, y: b.y, dx: b.dx, dy: b.dy, look: b.look, team: b.team });
+    this.events.push({ e: e || 'end', id: b.id, x: b.x, y: b.y, dx: b.dx, dy: b.dy, look: b.look, team: b.team });
   }
 
   breakCrate(i) {
@@ -358,7 +361,7 @@ export class World {
     if (!t.alive) return;
     t.alive = false;
     t.vx = t.vy = 0;
-    this.events.push({ e: 'kill', x: t.x, y: t.y, tank: t, by });
+    this.events.push({ e: 'kill', id: t.id, x: t.x, y: t.y, tank: t, by });
   }
 
   dropMine(t) {
@@ -367,7 +370,7 @@ export class World {
     const m = { id: this.nextId++, x: t.x, y: t.y, owner: t, team: t.team, age: 0, fuse: -1, alive: true };
     this.mines.push(m);
     t.mines++;
-    this.events.push({ e: 'mine', x: m.x, y: m.y, tank: t });
+    this.events.push({ e: 'mine', id: m.id, x: m.x, y: m.y, tank: t });
     return true;
   }
 
@@ -375,11 +378,11 @@ export class World {
     if (!m.alive) return;
     m.alive = false;
     m.owner.mines--;
-    this.explode(m.x, m.y, BLAST_R, m.owner);
+    this.explode(m.x, m.y, BLAST_R, m.owner, m.id);
   }
 
-  explode(x, y, R, owner) {
-    this.events.push({ e: 'blast', x, y, r: R });
+  explode(x, y, R, owner, id) {
+    this.events.push({ e: 'blast', x, y, r: R, id });
     for (const t of this.tanks) {
       if (t.alive && !(t.shield > 0) && Math.hypot(t.x - x, t.y - y) < R + t.r * 0.4) this.kill(t, owner);
     }
@@ -388,10 +391,18 @@ export class World {
       const cx = ((i % COLS) + 0.5) * CELL, cy = (Math.floor(i / COLS) + 0.5) * CELL;
       if (Math.hypot(cx - x, cy - y) < R + 14) this.breakCrate(i);
     }
-    for (const m of this.mines) if (m.alive && Math.hypot(m.x - x, m.y - y) < R) { m.fuse = Math.min(m.fuse < 0 ? 0.12 : m.fuse, 0.12); }
+    for (const m of this.mines) {
+      if (!m.alive || Math.hypot(m.x - x, m.y - y) >= R || (m.fuse >= 0 && m.fuse <= 0.12)) continue;
+      m.fuse = 0.12;
+      this.events.push({ e: 'fuse', id: m.id, x: m.x, y: m.y, t: 0.12, chain: true });
+    }
   }
 
   updateMines(dt) {
+    if (this.mirror) {
+      for (const m of this.mines) { m.age += dt; if (m.fuse >= 0) m.fuse = Math.max(0, m.fuse - dt); }
+      return;
+    }
     for (const m of this.mines) {
       if (!m.alive) continue;
       m.age += dt;
@@ -401,11 +412,11 @@ export class World {
         continue;
       }
       if (m.age < MINE_ARM) continue;
-      if (m.age > MINE_LIFE) { m.fuse = 1; this.events.push({ e: 'fuse', x: m.x, y: m.y }); continue; }
+      if (m.age > MINE_LIFE) { m.fuse = 1; this.events.push({ e: 'fuse', id: m.id, x: m.x, y: m.y, t: 1 }); continue; }
       for (const t of this.tanks) {
         if (t.alive && t.team !== m.team && Math.hypot(t.x - m.x, t.y - m.y) < MINE_TRIGGER) {
           m.fuse = MINE_FUSE;
-          this.events.push({ e: 'fuse', x: m.x, y: m.y });
+          this.events.push({ e: 'fuse', id: m.id, x: m.x, y: m.y, t: MINE_FUSE });
           break;
         }
       }

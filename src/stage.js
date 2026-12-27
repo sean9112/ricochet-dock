@@ -5,6 +5,7 @@ import { Effects, teamColor, hexNum } from './effects.js';
 
 const P = window.Phaser;
 const DECAL_K = 2, LIGHT_K = 0.5;
+const TINT = [0x47e0ff, 0xff3b3b, 0x4dff8f], LIGHT = [0x9fe8ff, 0xff8a6a, 0xa8ffc4], LABEL = ['#bfefff', '#ffc2c2', '#c6ffd8'];
 const MID_Y = (H + MB - MT) / 2;
 
 export const fit = (region, rotate) => {
@@ -211,12 +212,12 @@ export class Stage extends P.Scene {
     for (const k of this.textures.getTextureKeys()) if (k.startsWith(`g${old}-`)) this.textures.remove(k);
   }
 
-  setWorld(world, { zone = 0, number = 1, region, rotate = false, keepDecals = false, cw, ch, dpr, hints = null }) {
+  setWorld(world, { zone = 0, number = 1, region, rotate = false, keepDecals = false, cw, ch, dpr, hints = null, labels = false }) {
     const s = fit(region, rotate), px = Math.min(3, s * dpr);
     const fresh = world !== this.world || zone !== this.zoneIndex || number !== this.number;
     const rebake = fresh || this.stale || Math.abs(px - this.px) / (this.px || 1) > 0.15;
     this.stale = false;
-    Object.assign(this, { s, dpr, cw, ch, rotate, region });
+    Object.assign(this, { s, dpr, cw, ch, rotate, region, labels });
     if (rebake) {
       this.clearWorld();
       this.gen++;
@@ -280,7 +281,7 @@ export class Stage extends P.Scene {
       this.crateImgs.set(i, [im, sh]);
     }
     this.tex(g + 'mine', mineImage(px));
-    for (const look of ['shell', 'rocket']) for (const team of [0, 1]) this.tex(`${g}b-${look}-${team}`, bulletImage(look, team, px));
+    for (const look of ['shell', 'rocket']) for (const team of [0, 1, 2]) this.tex(`${g}b-${look}-${team}`, bulletImage(look, team, px));
     this.tex(g + 'you', this.youImage(px));
     for (const t of world.tanks) this.tankView(t);
     this.lamps = lampSpots().map(([x, y]) => (y < H ? [x, y - BH + 4 - 13.5] : [x, H - 8.5]));
@@ -297,7 +298,7 @@ export class Stage extends P.Scene {
   }
 
   tankView(t) {
-    const { tag, size } = this.sprite(t.kind);
+    const { tag, size } = this.sprite(t.skin || t.kind);
     const img = (k) => this.add.image(0, 0, `${tag}-${k}`).setDisplaySize(size, size);
     const masks = [0, 1.25, 2.5, 3.75].map((z) => img('hullMask').setY(-z));
     const hull = img('hull0').setY(-LIFT);
@@ -307,7 +308,12 @@ export class Stage extends P.Scene {
     const box = this.add.container(t.x, t.y, [...masks, hull, top]);
     const shadow = this.add.image(0, 0, 'tankShadow').setDisplaySize(36, 30).setTint(hexNum(this.zone.shadowC)).setDepth(-800);
     this.objs.push(box, shadow);
-    this.tankViews.set(t, { box, masks, hull, top, tMasks, turret, shadow, tag });
+    let label = null;
+    if (this.labels && t.name && t !== this.world.player) {
+      label = this.add.text(0, 0, t.name, { fontFamily: '"Noto Sans TC", sans-serif', fontStyle: '900', fontSize: '11px', color: LABEL[t.team] || '#ffffff', stroke: INK, strokeThickness: 3.5 }).setOrigin(0.5, 1).setResolution(Math.min(4, this.px * 1.2)).setDepth(3050);
+      this.objs.push(label);
+    }
+    this.tankViews.set(t, { box, masks, hull, top, tMasks, turret, shadow, tag, label });
   }
 
   place() {
@@ -393,7 +399,7 @@ export class Stage extends P.Scene {
 
     const [sx, sy] = z.shadow;
     for (const [t, v] of this.tankViews) {
-      if (!t.alive) { v.box.setVisible(false); v.shadow.setVisible(false); continue; }
+      if (!t.alive) { v.box.setVisible(false); v.shadow.setVisible(false); if (v.label) v.label.setVisible(false); continue; }
       if (dt) this.treads(t);
       const kx = Math.cos(t.turret) * t.recoil * 3, ky = Math.sin(t.turret) * t.recoil * 3;
       const vis = this.visibility(t, dt);
@@ -404,12 +410,14 @@ export class Stage extends P.Scene {
       for (const m of v.tMasks) m.setRotation(t.turret);
       v.turret.setRotation(t.turret);
       v.shadow.setPosition(t.x + sx * 0.45, t.y + sy * 0.45).setRotation(t.hull).setAlpha(z.shadowA * 0.9 * vis).setVisible(vis > 0.01);
+      if (v.label) { if (this.rotate) v.label.setPosition(t.x + 24, t.y).setRotation(Math.PI / 2); else v.label.setPosition(t.x, t.y - 24).setRotation(0); v.label.setVisible(vis > 0.01); }
     }
     for (const t of w.tanks) if (!this.tankViews.has(t)) this.tankView(t);
 
     const sg = this.shadowG.clear(), tg = this.trailG.clear();
     sg.fillStyle(hexNum(z.shadowC), 0.28);
     for (const b of w.bullets) {
+      if (b.ghost) continue;
       const y = b.y - BZ, tc = teamColor(b.team), tail = b.look === 'shell' ? 9 : 16, big = b.look !== 'shell';
       sg.fillEllipse(b.x + 4, b.y + 4, (b.r + 1) * 2, b.r * 1.4);
       if (dt) {
@@ -425,7 +433,7 @@ export class Stage extends P.Scene {
         tg.lineBetween(x0, y0, x1, y1);
       }
       const ang = Math.atan2(b.dy, b.dx);
-      this.bulletPool.get(`${g}b-${b.look}-${b.team ? 1 : 0}`).setPosition(b.x, y).setRotation(ang).setScale(1 / this.px).setDepth(b.y + 6);
+      this.bulletPool.get(`${g}b-${b.look}-${TINT[b.team] === undefined ? 1 : b.team}`).setPosition(b.x, y).setRotation(ang).setScale(1 / this.px).setDepth(b.y + 6);
       if (b.look === 'rocket') {
         this.flames.get().setOrigin(0.125, 0.5).setPosition(b.x - b.dx * 6, y - b.dy * 6).setRotation(ang + Math.PI).setScale(0.2 + Math.random() * 0.12, 0.24).setTint(0xffc94a).setDepth(b.y + 5.9);
       }
@@ -453,14 +461,14 @@ export class Stage extends P.Scene {
       for (const t of w.tanks) {
         if (!t.alive) continue;
         const s = 22 * z.glow;
-        this.glows.get().setPosition(t.x, t.y - 12).setScale(s / 128).setTint(t.team ? 0xff3b3b : 0x47e0ff).setAlpha(0.55 + 0.3 * Math.sin(now * 4 + t.id));
+        this.glows.get().setPosition(t.x, t.y - 12).setScale(s / 128).setTint(TINT[t.team] ?? TINT[1]).setAlpha(0.55 + 0.3 * Math.sin(now * 4 + t.id));
       }
       for (const [x, y] of this.lamps) this.glows.get().setPosition(x, y).setScale((46 * z.glow) / 128).setTint(hexNum(z.lamp[2])).setAlpha(0.9);
     }
     if (this.light) this.lightMap(w, z);
 
     this.drawAim(aim, now);
-    const showYou = w.time < 2.2 && p && p.alive && !w.demo;
+    const showYou = p && p.alive && !w.demo && (w.time < 2.2 || (p.bornAt !== undefined && w.time - p.bornAt < 2.2));
     if (showYou) {
       if (!this.you) this.you = this.add.image(0, 0, g + 'you').setOrigin(0.5, 37 / 40).setDepth(3100).setScale(1 / this.px);
       const lift = 34 - Math.sin(now * 6) * 3;
@@ -481,8 +489,8 @@ export class Stage extends P.Scene {
       L.stamp('glow', undefined, (x - v.x) * k, (y - v.y) * k, { scale: (size * k) / 128, tint: color, alpha: Math.min(1, a), blendMode: P.BlendModes.ADD });
     };
     for (const [x, y] of this.lamps) put(x, y, hexNum(z.lamp[1]), 300 * p, 0.9 * p);
-    for (const t of w.tanks) if (t.alive) put(t.x, t.y, t.team ? 0xff8a6a : 0x9fe8ff, t.team ? 90 : 210, (t.team ? 0.35 : 0.75) * p * (t.type.stealth ? t.seen || 0 : 1));
-    for (const b of w.bullets) put(b.x, b.y - BZ, teamColor(b.team).glow, b.look === 'shell' ? 90 : 140, 0.9 * p);
+    for (const t of w.tanks) if (t.alive) put(t.x, t.y, LIGHT[t.team] ?? LIGHT[1], t.team === 1 ? 90 : 210, (t.team === 1 ? 0.35 : 0.75) * p * (t.type.stealth ? t.seen || 0 : 1));
+    for (const b of w.bullets) if (!b.ghost) put(b.x, b.y - BZ, teamColor(b.team).glow, b.look === 'shell' ? 90 : 140, 0.9 * p);
     for (const m of w.mines) put(m.x, m.y, 0xff3030, m.fuse >= 0 ? 120 : 40, (m.fuse >= 0 ? 0.9 : 0.4) * p);
     for (const l of this.fx.lights) put(l.x, l.y, l.color, l.size, (1 - l.age / l.life) * l.power * Math.max(0.5, p));
     L.render();

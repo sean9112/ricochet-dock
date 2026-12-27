@@ -30,6 +30,7 @@ export class Match {
   newWorld() {
     const roster = this.roster.map((m) => ({ ...m, bot: m.bot || m.away }));
     this.world = new World(this.arena, { roster, rng: this.rng, friendlyFire: this.rules.ff, tank: this.tank });
+    for (const t of this.world.tanks) if (t.net) t.budget = this.cap(t);
   }
 
   get timeLeft() {
@@ -47,8 +48,45 @@ export class Match {
     if (Number.isFinite(cmd.x) && Number.isFinite(cmd.y)) { t.input.x = Math.max(-1, Math.min(1, cmd.x)); t.input.y = Math.max(-1, Math.min(1, cmd.y)); }
     if (Number.isFinite(cmd.aim)) t.turret = cmd.aim;
     if (this.clock < 0) return;
-    if (cmd.fire) this.world.fire(t, t.turret);
-    if (cmd.mine) this.world.dropMine(t);
+    const out = {};
+    if (cmd.fire) out.fired = this.world.fire(t, t.turret) ? this.world.bullets.at(-1) : null;
+    if (cmd.mine) out.mined = this.world.dropMine(t);
+    return out;
+  }
+
+  report(id, r) {
+    const t = this.tankOf(id), w = this.world;
+    if (!t || this.over || t.ai) return;
+    if (Number.isInteger(r.s) && r.s > t.ack) t.ack = r.s;
+    if (!t.alive || r.e !== t.epoch) return;
+    if (Number.isFinite(r.r)) t.turret = r.r;
+    if (this.clock < 0) return;
+    if (Number.isFinite(r.x) && Number.isFinite(r.y)) this.move(t, r);
+    if (Number.isFinite(r.f)) this.shoot(t, r.f, r.s);
+    if (r.m && w.dropMine(t)) w.mines.at(-1).seq = r.s;
+  }
+
+  cap(t) { return t.type.speed * 0.8 + 10; }
+
+  move(t, r) {
+    const w = this.world, ox = t.x, oy = t.y;
+    let dx = r.x - t.x, dy = r.y - t.y, d = Math.hypot(dx, dy);
+    if (d > t.budget) { const k = t.budget / d; dx *= k; dy *= k; d = t.budget; }
+    t.budget -= d;
+    const n = Math.max(1, Math.ceil(d / 8));
+    for (let i = 0; i < n; i++) { t.x += dx / n; t.y += dy / n; w.collide(t); }
+    if (Math.hypot(t.x - r.x, t.y - r.y) > 4) t.epoch++;
+    const vx = Number.isFinite(r.vx) ? r.vx : 0, vy = Number.isFinite(r.vy) ? r.vy : 0, v = Math.hypot(vx, vy), k = v > t.type.speed ? t.type.speed / v : 1;
+    t.vx = vx * k; t.vy = vy * k;
+    if (Number.isFinite(r.h)) t.hull = r.h;
+    t.dist += Math.hypot(t.x - ox, t.y - oy);
+  }
+
+  shoot(t, ang, seq) {
+    t.turret = ang;
+    if (t.cool > 0) { t.queued = { ang, seq, left: 0.25 }; return; }
+    t.queued = null;
+    if (this.world.fire(t, ang)) this.world.bullets.at(-1).seq = seq;
   }
 
   drop(id) {
@@ -62,7 +100,7 @@ export class Match {
     const m = this.roster.find((v) => v.id === id), t = this.tankOf(id);
     if (!m || m.bot) return;
     m.away = false;
-    if (t) { t.ai = false; t.input.x = t.input.y = 0; }
+    if (t) { t.ai = false; t.input.x = t.input.y = 0; t.epoch++; }
   }
 
   step(dt) {
@@ -70,6 +108,15 @@ export class Match {
     this.clock += dt;
     if (this.clock < 0) return;
     const w = this.world, from = w.events.length;
+    for (const t of w.tanks) {
+      if (!t.net || t.ai) continue;
+      t.budget = Math.min(this.cap(t), t.budget + t.type.speed * 1.3 * dt);
+      const q = t.queued;
+      if (!q) continue;
+      q.left -= dt;
+      if (t.cool <= 0) this.shoot(t, q.ang, q.seq);
+      else if (q.left <= 0) t.queued = null;
+    }
     w.step(dt);
     for (const ev of w.events.slice(from)) if (ev.e === 'kill') this.credit(ev.tank, ev.by);
     if (this.mode === 'rounds') this.stepRounds();

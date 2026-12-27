@@ -44,9 +44,14 @@ for (const a of ARENAS) {
   assert.equal(r.apply('u0', { type: 'mode', mode: 'ctf' }), false);
   assert.ok(r.apply('u0', { type: 'ff', on: true }));
   for (const [key, value] of [['speed', 'fast'], ['weapon', 'rocket'], ['max', 5], ['bounces', 2], ['mines', 5]]) assert.ok(r.apply('u0', { type: 'tank', key, value }), `${key}=${value}`);
-  for (const [key, value] of [['speed', 'fixed'], ['weapon', 'lance'], ['max', 0], ['max', 6], ['bounces', 3], ['mines', 6], ['mines', '2'], ['hp', 3]]) assert.equal(r.apply('u0', { type: 'tank', key, value }), false, `不能設 ${key}=${value}`);
+  for (const [key, value] of [['speed', 'fixed'], ['weapon', 'lance'], ['max', -1], ['max', 6], ['bounces', 3], ['mines', 6], ['mines', '2'], ['hp', 3]]) assert.equal(r.apply('u0', { type: 'tank', key, value }), false, `不能設 ${key}=${value}`);
   assert.equal(r.apply('u1', { type: 'tank', key: 'max', value: 1 }), false, '只有房主能改性能');
   assert.deepEqual(s.tank, { speed: 'fast', weapon: 'rocket', max: 5, bounces: 2, mines: 5 });
+  assert.ok(r.apply('u0', { type: 'tank', key: 'max', value: 0 }), '子彈可以設為 0');
+  assert.ok(r.apply('u0', { type: 'tank', key: 'mines', value: 1 }));
+  assert.equal(r.apply('u0', { type: 'tank', key: 'mines', value: 0 }), false, '子彈和地雷不能同時為 0');
+  assert.ok(r.apply('u0', { type: 'tank', key: 'max', value: 5 }));
+  assert.ok(r.apply('u0', { type: 'tank', key: 'mines', value: 5 }));
 
   assert.ok(r.apply('u9', { type: 'leave' }));
   const free = s.slots.indexOf(null);
@@ -218,6 +223,14 @@ const runner = (m) => (sec) => { for (let i = 0; i < sec * 120; i++) { m.step(1 
   assert.equal(m.world.fire(a, 0), false, '彈數 1 只能有一發在場上');
   assert.equal(m.world.dropMine(a), false, '地雷 0 不能放');
   assert.equal(TYPES.player.gun.bounces, 1, '自訂性能不能改到單人模式');
+  const g = new Match(open, duo(), { rng: seeded(12), rules: { delay: 0 }, tank: { speed: 'fast', weapon: 'shell', max: 0, bounces: 1, mines: 3 } }), [c] = g.world.tanks;
+  c.cool = 0;
+  assert.equal(g.world.fire(c, 0), false, '子彈 0 不能開火');
+  assert.ok(g.world.dropMine(c), '只有地雷也能玩');
+  const bots = new Match(open, [0, 1].map((team) => ({ id: 'b' + team, name: 'b', team, bot: true })), { rng: seeded(13), rules: { delay: 0 }, tank: { speed: 'fast', weapon: 'shell', max: 0, bounces: 1, mines: 3 } });
+  let laid = 0;
+  for (let i = 0; i < 120 * 20; i++) { bots.step(1 / 120); laid += bots.world.events.filter((e) => e.e === 'mine').length; bots.world.events.length = 0; }
+  assert.ok(laid >= 3, `只有地雷時電腦也會放雷（${laid} 顆）`);
 }
 
 const N = Number(process.argv[2] || 2);

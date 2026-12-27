@@ -493,15 +493,15 @@ export function mineImage(px) {
 export function bulletImage(look, team, px) {
   const [c, g] = layer(28, 16, px);
   g.translate(14, 8);
-  const glow = team ? '#ff4b3e' : '#45d4ff', core = team ? '#fff1c9' : '#eafcff';
+  const glow = ['#45d4ff', '#ff4b3e', '#3ee07a'][team], core = ['#eafcff', '#fff1c9', '#f0fff2'][team];
   if (look === 'rocket') {
     g.fillStyle = INK; rr(g, -8, -4, 18, 8, 3.5); g.fill();
     g.fillStyle = '#f4f4f4'; rr(g, -6.8, -2.8, 15.6, 5.6, 2.6); g.fill();
-    const tip = team ? '#e23b3b' : '#2f80ed';
+    const tip = ['#2f80ed', '#e23b3b', '#25a55a'][team];
     g.fillStyle = tip; g.beginPath(); g.moveTo(4, -2.8); g.quadraticCurveTo(9, -2.4, 9, 0); g.quadraticCurveTo(9, 2.4, 4, 2.8); g.fill();
     poly(g, [[-7, -2.8], [-3, -2.8], [-6, -6.5], [-9.5, -6.5]]); g.fill(); poly(g, [[-7, 2.8], [-3, 2.8], [-6, 6.5], [-9.5, 6.5]]); g.fill();
   } else {
-    const k = team ? 1.22 : 1;
+    const k = team === 1 ? 1.22 : 1;
     g.fillStyle = INK; rr(g, -6 * k, -4.6 * k, 12 * k, 9.2 * k, 4.6 * k); g.fill();
     g.fillStyle = glow; rr(g, -4.6 * k, -3.2 * k, 9.2 * k, 6.4 * k, 3.2 * k); g.fill();
     g.fillStyle = core; rr(g, -2.2 * k, -1.8 * k, 5.4 * k, 3.6 * k, 1.8 * k); g.fill();

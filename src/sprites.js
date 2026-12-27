@@ -243,13 +243,18 @@ const MAKERS = {
   },
 };
 
+const SKINS = {
+  ally: { body: '#3dbb6a', dark: '#1d6b3a', accent: '#ffd23f' },
+  foe: { body: '#e5484d', dark: '#8a1f24', accent: '#ffd23f' },
+};
+
 export class TankSprite {
   constructor(kind, px) {
     this.kind = kind;
-    this.type = TYPES[kind];
+    this.type = TYPES[kind] || { ...TYPES.player, ...SKINS[kind] };
     this.px = Math.min(px, 4);
     this.size = S;
-    const m = MAKERS[kind];
+    const m = MAKERS[kind] || MAKERS.player;
     this.hull = [0, 1].map((ph) => this.paint((g) => m.hull(g, this.type, ph)));
     this.turret = this.paint((g) => m.turret(g, this.type));
     this.hullMask = this.mask(this.hull[0]);

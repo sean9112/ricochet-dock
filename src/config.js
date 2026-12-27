@@ -74,11 +74,11 @@ export const TYPES = {
   }),
 };
 
-export const TANK_OPTIONS = { speed: ['slow', 'fast'], weapon: ['shell', 'rocket'], max: [1, 2, 3, 4, 5], bounces: [0, 1, 2], mines: [0, 1, 2, 3, 4, 5] };
+export const TANK_OPTIONS = { speed: ['slow', 'fast'], weapon: ['shell', 'rocket'], max: [0, 1, 2, 3, 4, 5], bounces: [0, 1, 2], mines: [0, 1, 2, 3, 4, 5] };
 export const TANK_DEFAULT = { speed: 'fast', weapon: 'shell', max: 5, bounces: 1, mines: 2 };
 export function customTank(cfg) {
   const speed = SPEED[cfg.speed];
-  return { ...TYPES.player, speed, dodge: dodgeOf(speed), weapon: cfg.weapon, max: cfg.max, mines: cfg.mines, gun: { ...WEAPONS[cfg.weapon], bounces: cfg.bounces } };
+  return { ...TYPES.player, speed, dodge: dodgeOf(speed), weapon: cfg.weapon, max: cfg.max, mines: cfg.mines, layer: cfg.max === 0, gun: { ...WEAPONS[cfg.weapon], bounces: cfg.bounces } };
 }
 
 export const ORDER = ['1', '2', '3', '4', '5', '6', '7', '9', '8'];
