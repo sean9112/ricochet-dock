@@ -18,7 +18,7 @@ export const WEAPONS = {
 
 export const SPEED = { fixed: 0, slow: 50, mid: 100, fast: 150 };
 const dodgeOf = (speed) => ({ 0: 0, 50: 0.3, 100: 0.6, 150: 0.9 })[speed];
-const AI = { think: 0.14, grace: 1.8, cool: 0.14, err: 0.02, lead: 0.8, bank: 24, keep: 6, los: 0, wander: 3, turret: 3, mines: 0 };
+const AI = { think: 0.1, grace: 0.9, cool: 0.14, err: 0.02, lead: 0.8, bank: 40, keep: 6, los: 0, wander: 3, turret: 4, mines: 0 };
 const tank = (o) => ({ r: TANK_R, hp: 1, ...AI, dodge: dodgeOf(o.speed), ...o });
 
 export const TYPES = {
@@ -30,7 +30,7 @@ export const TYPES = {
   1: tank({
     name: '樁砲', speed: SPEED.fixed, weapon: 'shell', max: 1,
     body: '#8d99ae', dark: '#4a5568', accent: '#e9ecef',
-    turret: 1.6,
+    turret: 2.6,
   }),
   2: tank({
     name: '拖船', speed: SPEED.slow, weapon: 'shell', max: 1,
@@ -43,7 +43,7 @@ export const TYPES = {
     keep: 8, los: 2.5, wander: 2,
   }),
   4: tank({
-    name: '布雷', speed: SPEED.fast, weapon: 'shell', max: 1, mines: 5,
+    name: '布雷', speed: SPEED.fast, weapon: 'shell', max: 1, mines: 5, layer: true,
     body: '#f2c230', dark: '#8a6a00', accent: '#2b2b2b',
     keep: 4, los: -1, wander: 6,
   }),
@@ -55,7 +55,7 @@ export const TYPES = {
   6: tank({
     name: '燈塔', speed: SPEED.fixed, weapon: 'lance', max: 1,
     body: '#f4f1ea', dark: '#9a8f80', accent: '#e63946',
-    turret: 1.8, bank: 60,
+    turret: 2.6, bank: 70,
   }),
   7: tank({
     name: '獵犬', speed: SPEED.fast, weapon: 'shell', max: 5, mines: 2,

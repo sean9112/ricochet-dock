@@ -28,7 +28,7 @@ function aim(w, t, tgt, dt) {
   const ty = t.type, b = t.brain;
   if (b.plan) {
     t.turret = turnTo(t.turret, b.plan.ang, ty.turret * dt);
-    if (t.cool <= 0 && t.live < ty.max && Math.abs(wrap(t.turret - b.plan.ang)) < 0.035) {
+    if (t.cool <= 0 && t.live < ty.max && Math.abs(wrap(t.turret - b.plan.ang)) < 0.05) {
       const g = (w.rng() + w.rng() - w.rng() - w.rng()) * 0.7;
       if (w.fire(t, t.turret + g * ty.err)) {
         b.plan = null; t.cool += w.rng() * 0.08;
@@ -36,8 +36,8 @@ function aim(w, t, tgt, dt) {
     }
   } else if (tgt) {
     b.sweep += dt;
-    const a = Math.atan2(tgt.y - t.y, tgt.x - t.x) + Math.sin(b.sweep * 0.8 + t.id) * 0.8;
-    t.turret = turnTo(t.turret, a, ty.turret * 0.45 * dt);
+    const a = Math.atan2(tgt.y - t.y, tgt.x - t.x) + Math.sin(b.sweep * 0.8 + t.id) * 0.35;
+    t.turret = turnTo(t.turret, a, ty.turret * 0.8 * dt);
   }
 }
 
@@ -55,10 +55,9 @@ function planShot(w, t, tgt, old) {
   const ty = t.type, wp = WEAPONS[ty.weapon], b = t.brain;
   const [px, py] = leadPoint(t, tgt, wp.speed, ty.lead);
   const ang = Math.atan2(py - t.y, px - t.x);
-  const res = judge(w, t, ang, tgt, wp, ty.lead);
-  if (res > 0) return { ang };
-  if (res === -1 && w.rng() < 0.15) return { ang };
-  if (!ty.bank || !wp.bounces) return null;
+  if (judge(w, t, ang, tgt, wp, ty.lead) > 0) return { ang };
+  const near = judge(w, t, ang, tgt, wp, ty.lead, 18) > 0;
+  if (!ty.bank || !wp.bounces) return near && w.rng() < 0.6 ? { ang } : null;
   if (old && old.bank && judge(w, t, old.ang, tgt, wp, ty.lead) > 0) return old;
   let best = null, bl = Infinity;
   for (let i = 0; i < ty.bank; i++) {
@@ -66,7 +65,7 @@ function planShot(w, t, tgt, old) {
     const l = judge(w, t, a, tgt, wp, ty.lead);
     if (l > 0 && l < bl) { bl = l; best = a; }
   }
-  if (best === null) return null;
+  if (best === null) return near && w.rng() < 0.6 ? { ang } : null;
   let lo = best, hi = best;
   for (let k = 1; k <= 6; k++) {
     if (judge(w, t, best - k * 0.004, tgt, wp, ty.lead) > 0) lo = best - k * 0.004; else break;
@@ -77,7 +76,7 @@ function planShot(w, t, tgt, old) {
   return { ang: (lo + hi) / 2, bank: true };
 }
 
-export function judge(w, t, ang, tgt, wp, lead) {
+export function judge(w, t, ang, tgt, wp, lead, slack = 0) {
   const muzzle = t.type.muzzle || 22;
   const segs = w.trace(t.x, t.y, ang, wp.bounces, 1200, wp.r);
   if (segs[0].d < muzzle + 2) return 0;
@@ -89,7 +88,7 @@ export function judge(w, t, ang, tgt, wp, lead) {
       const T = (s.len + along) / wp.speed * lead;
       px = tgt.x + tgt.vx * T; py = tgt.y + tgt.vy * T;
     }
-    const hit = Math.hypot(s.x + s.dx * along - px, s.y + s.dy * along - py) < tgt.hitR + wp.r - 3;
+    const hit = Math.hypot(s.x + s.dx * along - px, s.y + s.dy * along - py) < tgt.hitR + wp.r + 1 + slack;
     const reach = hit ? along : s.d;
     for (const o of w.tanks) {
       if (!o.alive || o === tgt || o.team !== t.team || (o === t && k === 0)) continue;
@@ -97,7 +96,6 @@ export function judge(w, t, ang, tgt, wp, lead) {
       if (Math.hypot(s.x + s.dx * q - o.x, s.y + s.dy * q - o.y) < o.hitR + wp.r + 8) return 0;
     }
     if (hit) return s.len + along;
-    if (s.crate >= 0) return k === 0 ? -1 : 0;
   }
   return 0;
 }
@@ -137,17 +135,20 @@ function lay(w, t, tgt, dt) {
   if (b.mineCool > 0 || t.mines >= t.type.mines || w.time < 2) return;
   b.mineCool = 0.3;
   const f = w.fieldTo(tgt), d = f.dist[w.cellOf(t.x, t.y)];
-  if (d < 2 || d > 11) return;
-  if (w.mines.some((m) => Math.hypot(m.x - t.x, m.y - t.y) < BLAST_R * 1.2)) return;
-  if (w.tanks.some((o) => o.alive && o !== t && o.team === t.team && Math.hypot(o.x - t.x, o.y - t.y) < BLAST_R + 20)) return;
+  const ty = t.type;
+  if (d < 2 || d > (ty.layer ? 16 : 11)) return;
+  if (w.mines.some((m) => Math.hypot(m.x - t.x, m.y - t.y) < BLAST_R)) return;
+  if (w.tanks.some((o) => o.alive && o !== t && o.team === t.team && Math.hypot(o.x - t.x, o.y - t.y) < 56)) return;
   const cx = Math.floor(t.x / CELL), cy = Math.floor(t.y / CELL);
   const walls = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([x, y]) => !w.open(cx + x, cy + y)).length;
-  let want = 0.04;
+  const crate = [...w.crates.keys()].some((i) => Math.hypot(((i % COLS) + 0.5) * CELL - t.x, (Math.floor(i / COLS) + 0.5) * CELL - t.y) < BLAST_R);
+  let want = ty.layer ? 0.4 : 0.04;
   if (walls >= 2) want += 0.35;
+  if (crate) want += ty.layer ? 0.5 : 0.2;
   if (d <= 5) want += 0.3;
   if (b.dodge) want += 0.25;
   if (d >= 4 && d <= 8 && !w.sees(t.x, t.y, tgt.x, tgt.y)) want += 0.15;
-  if (w.rng() < want && w.dropMine(t)) { b.mineCool = 1.2; b.repath = 0; }
+  if (w.rng() < want && w.dropMine(t)) { b.mineCool = ty.layer ? 0.8 : 1.2; b.repath = 0; }
 }
 
 function roam(w, t, tgt, dt) {

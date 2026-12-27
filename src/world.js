@@ -143,7 +143,7 @@ export class World {
       const hit = this.cast(x, y, dx, dy, left, R), d = hit ? hit.t : left;
       segs.push({ x, y, dx, dy, d, len, crate: hit ? hit.crate : -1, end: !!hit });
       x += dx * d; y += dy * d; len += d; left -= d;
-      if (!hit || hit.crate >= 0 || bounces-- <= 0) break;
+      if (!hit || bounces-- <= 0) break;
       if (hit.nx) dx = -dx; else dy = -dy;
       x += hit.nx * 0.02; y += hit.ny * 0.02;
     }
@@ -290,15 +290,12 @@ export class World {
         b.x += b.dx * d; b.y += b.dy * d; left -= d;
         if (this.hitTanks(b, x0, y0)) break;
         if (!hit) break;
-        if (hit.crate >= 0) {
-          this.hurtCrate(hit.crate, b.crate);
-          this.endBullet(b, 'pop');
-        } else if (b.bounces > 0) {
+        if (b.bounces > 0) {
           b.bounces--;
           b.bounced = true;
           if (hit.nx) b.dx = -b.dx; else b.dy = -b.dy;
           b.x += hit.nx * 0.02; b.y += hit.ny * 0.02;
-          this.events.push({ e: 'bounce', x: b.x, y: b.y, nx: hit.nx, ny: hit.ny, look: b.look, team: b.team });
+          this.events.push({ e: 'bounce', x: b.x, y: b.y, nx: hit.nx, ny: hit.ny, look: b.look, team: b.team, wood: hit.crate >= 0 });
         } else this.endBullet(b, 'pop');
       }
     }

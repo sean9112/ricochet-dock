@@ -279,7 +279,7 @@ function events(w, quiet) {
         if (ev.team === 0) { audio.play(ev.look === 'shell' ? 'shoot' : ev.look, pp, 1); run.shots++; }
         else audio.play(ev.look === 'shell' ? 'enemyShoot' : ev.look, pp, 0.75 * near);
         break;
-      case 'bounce': audio.play('bounce', pp, near, 1 - ev.y / H); break;
+      case 'bounce': audio.play(ev.wood ? 'crate' : 'bounce', pp, near, 1 - ev.y / H); break;
       case 'pop': audio.play('pop', pp, 0.7 * near); break;
       case 'blocked': audio.play('blocked', pp, ev.team ? 0.4 : 0.9); break;
       case 'clash': audio.play('clash', pp, 1); break;
