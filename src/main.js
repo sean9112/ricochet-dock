@@ -14,7 +14,7 @@ const TOTAL = LEVELS.length;
 const SONG = ['day', 'dusk', 'night'];
 
 const KEY = 'ricochet-dock-2';
-const save = Object.assign({ unlocked: 0, best: {}, run: null, seen: '', sfx: true, music: true, guide: true, muted: false }, (() => {
+const save = Object.assign({ unlocked: 0, best: {}, run: null, seen: '', sfx: true, music: true, guide: true, twin: false, muted: false }, (() => {
   try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
 })());
 const CHECK = (n) => Math.max(0, Math.floor((n + 1) / 10) * 10 - 1);
@@ -65,7 +65,7 @@ function layout(keep) {
   }
   const r = region(cw, ch), rot = fit(r, true) > fit(r, false) * 1.12;
   input.rotated = rot;
-  view.setWorld(world, { ...opt, zone: ZONE_OF(run.level), number: run.level + 1, region: r, rotate: rot, hints: input.touch ? 'touch' : 'mouse' });
+  view.setWorld(world, { ...opt, zone: ZONE_OF(run.level), number: run.level + 1, region: r, rotate: rot, hints: input.touch ? (save.twin ? 'twin' : 'touch') : 'mouse' });
 }
 
 function setMode(m) {
@@ -314,6 +314,13 @@ function aimPoint() {
     const a = Math.atan2(ay, ax);
     return { x: p.x + Math.cos(a) * 160, y: p.y + Math.sin(a) * 160, pad: true };
   }
+  const st = input.aimStick;
+  if (st) {
+    let ax = st.x, ay = st.y;
+    if (input.rotated) [ax, ay] = [-ay, ax];
+    const a = Math.atan2(ay, ax);
+    return { x: p.x + Math.cos(a) * 160, y: p.y + Math.sin(a) * 160, pad: true };
+  }
   if (input.touch) {
     const t = input.aimTouch;
     return t ? view.toWorld(t.x, t.y) : null;
@@ -339,7 +346,8 @@ function tick(dt) {
   if (queued.length && p.cool <= 0) {
     const { s } = queued.shift();
     let ang = p.turret;
-    if (!s.pad) { const a = view.toWorld(s.sx, s.sy); ang = Math.atan2(a.y - p.y, a.x - p.x); }
+    if (s.dir) { let [ax, ay] = s.dir; if (input.rotated) [ax, ay] = [-ay, ax]; ang = Math.atan2(ay, ax); }
+    else if (!s.pad) { const a = view.toWorld(s.sx, s.sy); ang = Math.atan2(a.y - p.y, a.x - p.x); }
     p.turret = ang;
     world.fire(p, ang);
   }
@@ -485,10 +493,12 @@ function toggleMute() {
   $('btnSound').classList.toggle('muted', save.muted);
 }
 function syncToggles() {
-  for (const [id, k, label] of [['btnSfx', 'sfx', '音效'], ['btnMusic', 'music', '音樂'], ['btnGuide', 'guide', '彈道線']]) {
+  for (const [id, k, label] of [['btnSfx', 'sfx', '音效'], ['btnMusic', 'music', '音樂'], ['btnGuide', 'guide', '彈道線'], ['btnTwin', 'twin', '雙搖桿']]) {
     $(id).setAttribute('aria-pressed', String(save[k]));
     $(id).innerHTML = `${label}<small>${save[k] ? '開' : '關'}</small>`;
   }
+  if (input) input.twin = save.twin;
+  document.body.classList.toggle('twin', save.twin);
   audio.sfx = save.sfx;
   audio.music = save.music;
 }
@@ -511,6 +521,7 @@ on('btnAgain', () => { if (performance.now() - resultAt > 800 && again) again();
 on('btnSfx', () => { save.sfx = !save.sfx; store(); syncToggles(); });
 on('btnMusic', () => { save.music = !save.music; store(); syncToggles(); });
 on('btnGuide', () => { save.guide = !save.guide; store(); syncToggles(); });
+on('btnTwin', () => { save.twin = !save.twin; store(); syncToggles(); input.clear(); layout(true); });
 on('btnStart', () => { const r = save.run; if (r) startRun(r.level, r.lives); else startRun(0); });
 on('btnLevels', () => {
   const max = unlocked(), cur = save.run ? save.run.level : -1;
@@ -560,6 +571,7 @@ syncFull();
 function boot(scene) {
   view = scene;
   input = createInput(game.canvas, $('stick'));
+  input.twin = save.twin;
   input.on('pause', pause);
   input.on('touch', (on) => { body.classList.toggle('touch', on); layout(true); });
   body.classList.toggle('touch', input.touch);

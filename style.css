@@ -81,14 +81,29 @@ svg { display: block; width: 100%; fill: currentColor; }
   .group { gap: 6px; }
 }
 
-#stick { position: fixed; width: 0; height: 0; z-index: 2; pointer-events: none; opacity: 0; transition: opacity .15s; }
-#stick.on { opacity: 1; }
-#stick::before { content: ""; position: absolute; left: -58px; top: -58px; width: 116px; height: 116px; border-radius: 50%; background: rgba(42, 48, 98, .18); border: 3px solid rgba(42, 48, 98, .55); }
-#stick i { position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; border-radius: 50%; background: var(--sun); border: var(--edge); box-shadow: 0 3px 0 var(--ink); }
+.stick { position: fixed; width: 0; height: 0; z-index: 2; pointer-events: none; opacity: 0; transition: opacity .15s; }
+.stick.on { opacity: 1; }
+.stick::before { content: ""; position: absolute; left: -58px; top: -58px; width: 116px; height: 116px; border-radius: 50%; background: rgba(42, 48, 98, .18); border: 3px solid rgba(42, 48, 98, .55); }
+.stick i { position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; border-radius: 50%; background: var(--sun); border: var(--edge); box-shadow: 0 3px 0 var(--ink); }
 
+:root { --zone: min(170px, 42vw, 42vh); }
+.zone { position: fixed; z-index: 1; bottom: var(--safe-b); width: var(--zone); height: var(--zone); pointer-events: none; display: none; }
+#zoneL { left: var(--safe-l); }
+#zoneR { right: var(--safe-r); }
+.zone::before { content: ""; position: absolute; left: 50%; top: 50%; width: 92px; height: 92px; margin: -46px 0 0 -46px; border-radius: 50%; background: rgba(42, 48, 98, .1); border: 3px dashed rgba(42, 48, 98, .38); transition: opacity .15s; }
+.zone::after { content: ""; position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; background: rgba(255, 210, 94, .55); border: 3px solid rgba(42, 48, 98, .45); transition: opacity .15s; }
+#zoneR::after { background: rgba(255, 122, 168, .55); }
+.zone.busy::before, .zone.busy::after { opacity: 0; }
+.touch[data-mode=play] #zoneL, .touch.twin[data-mode=play] #zoneR { display: block; }
+#stickR i { background: #ff7aa8; }
+.twin #btnMine { right: calc(var(--zone) + 6px + var(--safe-r)); }
+.twin.side #btnMine { right: auto; left: calc((var(--zone) - 66px) / 2 + var(--safe-l)); bottom: calc(var(--zone) + 8px + var(--safe-b)); }
 #btnMine { position: fixed; z-index: 2; right: calc(16px + var(--safe-r)); bottom: calc(18px + var(--safe-b)); width: 66px; height: 66px; min-height: 0; padding: 14px; border-radius: 50%; background: var(--sun); display: none; }
 #btnMine svg circle { fill: var(--ink); }
 .touch[data-mode=play] #btnMine { display: block; }
+#btnTwin { display: none; }
+.touch #btnTwin { display: grid; }
+.touch .toggles { grid-template-columns: repeat(4, 1fr); }
 #card {
   position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-1.5deg); z-index: 3; pointer-events: none;
   min-width: min(420px, 88vw); max-width: 92vw; padding: 26px 30px 20px; text-align: center;
