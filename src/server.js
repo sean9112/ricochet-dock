@@ -193,7 +193,7 @@ export class Server {
     for (const ev of m.events) {
       if (ev.e === 'round') this.pending.push(['R', ev.round, ev.win, ...ev.score]);
       else if (ev.e === 'overtime') this.pending.push(['V']);
-      else if (ev.e === 'clear') this.pending.push(['L', ev.level, r1(ev.time)]);
+      else if (ev.e === 'clear') { this.pending.push(['L', ev.level, r1(ev.time)]); this.room.reached(ev.level + 1); this.dirty = true; }
       else if (ev.e === 'fail') this.pending.push(['X', ev.level, ev.next]);
       else if (ev.e === 'over') this.pending.push(['O', ev.winner, ...ev.score, [...m.players.values()].map((p) => [p.id, p.kills, p.deaths])]);
     }
@@ -243,16 +243,22 @@ export class Server {
       }
       if (n >= 240 || m.over) this.simT = Math.max(this.simT, now - STEP);
       this.flush();
-      if (m.over && !this.endAt) this.endAt = now + AFTER;
-      if (!m.over) {
-        let s = null;
-        for (const L of this.links.values()) {
-          if (!L.id || now < L.nextSnap) continue;
-          L.nextSnap = now + L.every;
-          this.out([L.cid], s || (s = this.snap()), true);
+      if (m.home != null) {
+        this.room.state.start = m.home;
+        this.room.fitStart();
+        this.stop();
+      } else {
+        if (m.over && !this.endAt) this.endAt = now + AFTER;
+        if (!m.over) {
+          let s = null;
+          for (const L of this.links.values()) {
+            if (!L.id || now < L.nextSnap) continue;
+            L.nextSnap = now + L.every;
+            this.out([L.cid], s || (s = this.snap()), true);
+          }
         }
+        if (this.endAt && now >= this.endAt) this.stop();
       }
-      if (this.endAt && now >= this.endAt) this.stop();
     }
     if (this.dirty || now - this.roomAt > ROOM_EVERY) {
       this.dirty = false;

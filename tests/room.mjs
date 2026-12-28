@@ -363,7 +363,8 @@ for (const mode of ['tdm', 'rounds']) for (const a of ARENAS) {
   ev = run(m, 0.1);
   assert.deepEqual(ev.map((e) => [e.e, e.next]), [['fail', 9]], '兩人都被擊毀回到第 10 關');
   run(m, COOP.fail);
-  assert.equal(m.level, 9);
+  assert.equal(m.home, 9, '全滅後回到房間，從第 10 關開始');
+  assert.ok(m.held && !m.over, '全滅後不再換關也不算結束');
   const last = new Campaign(roster, { start: LEVELS.length - 1, rng: seeded(3) });
   run(last, COOP.delay + 0.1);
   for (const t of last.world.enemies) last.world.kill(t, last.tankOf('a'));

@@ -186,6 +186,7 @@ export function createMulti(ctx) {
     leaving = false;
     ctx.setMode('lobby');
     $('lbCode').textContent = code;
+    $('roomTag').querySelector('b').textContent = code;
     $('lbLeave').textContent = hosting ? '關閉房間' : '離開';
     try { history.replaceState(null, '', '#room=' + code); } catch {}
     renderLobby(true);
@@ -400,7 +401,7 @@ export function createMulti(ctx) {
         audio.play('clear');
         break;
       case 'fail':
-        ctx.showCard(`<p class="no">第 ${n.level + 1} 關</p><h2>戰車全毀</h2><p class="count">回到第 ${n.next + 1} 關</p>`, '');
+        ctx.showCard(`<p class="no">第 ${n.level + 1} 關</p><h2>戰車全毀</h2><p class="count">回到房間</p>`, '');
         cardKey = 'held';
         audio.stopSong(0.4);
         audio.play('lose');

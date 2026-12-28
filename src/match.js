@@ -7,7 +7,7 @@ export const MODES = {
   tdm: { time: 300, respawn: 3 },
   rounds: { round: 150, target: 6, lead: 2, settle: 2, gap: 3 },
 };
-export const COOP = { delay: 2.4, clear: 2.8, fail: 4.5 };
+export const COOP = { delay: 2.4, clear: 2.8, fail: 3.5 };
 
 export class Match {
   constructor(arena, roster, opt = {}) {
@@ -191,7 +191,7 @@ export class Campaign extends Match {
     if (!this.decided) {
       if (!w.tanks.some((t) => t.alive && t.team === 0)) {
         const next = CHECK(this.level);
-        this.decided = { at: this.clock + this.rules.fail, next };
+        this.decided = { at: this.clock + this.rules.fail, next, home: true };
         this.events.push({ e: 'fail', level: this.level, next });
       } else if (!w.enemies.length) {
         this.decided = { at: this.clock + this.rules.clear, next: this.level + 1 };
@@ -203,8 +203,9 @@ export class Campaign extends Match {
       }
       return;
     }
-    if (this.clock < this.decided.at) return;
+    if (this.clock < this.decided.at || this.home != null) return;
     const next = this.decided.next;
+    if (this.decided.home) { this.home = next; return; }
     if (next >= LEVELS.length) return this.finish(0);
     this.decided = null;
     this.level = next;

@@ -258,6 +258,7 @@ export class Stage extends P.Scene {
     const base = bakeGround(world, z, this.number, pieces, Math.min(px, 2));
     const add = (o) => { this.objs.push(o); return o; };
     this.tex(g + 'sea', seaGradient(z));
+    z.sea.forEach((c, i) => document.documentElement.style.setProperty(`--sea${i}`, c));
     this.sea.setTexture(g + 'sea');
     add(this.add.image(-MX, -MT, this.tex(g + 'ground', base.ground)).setOrigin(0).setDisplaySize(W + MX * 2, H + MT + MB).setDepth(-1000));
     const ck = [1, 0.8, 0.45][this.zoneIndex];

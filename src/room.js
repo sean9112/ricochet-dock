@@ -26,6 +26,7 @@ export class Room {
 
   teamOf(slot) { return this.coop || slot < SEATS ? 0 : 1; }
 
+  reached(n) { for (const p of this.state.slots) if (p && !p.bot) p.reach = Math.max(p.reach || 0, Math.min(n, LEVELS.length - 1)); }
   reachOf(id) { const f = this.find(id); return f && Number.isInteger(f.p.reach) ? f.p.reach : 0; }
 
   fitStart() {

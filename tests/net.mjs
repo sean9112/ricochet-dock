@@ -4,6 +4,7 @@ import { Client } from '../src/client.js';
 import { SEATS } from '../src/room.js';
 import { CELL, COLS } from '../src/config.js';
 import { seeded } from '../src/util.js';
+import { COOP } from '../src/match.js';
 
 const FRAME = 1 / 60;
 
@@ -332,6 +333,7 @@ function soak({ lat, jitter, loss, seed, mode = 'tdm', arena = 'container-yard',
   for (const t of m.world.enemies) m.world.kill(t, m.tankOf('id-h'));
   H.run(0.4);
   assert.ok(a.match.held && a.match.held.clear, '清空敵人就過關');
+  assert.equal(H.server.room.reachOf('id-a'), 20, '過關後更新進度');
   assert.ok(!a.live, '過關後不能再開火');
   H.run(3);
   assert.equal(m.level, 20);
@@ -342,15 +344,16 @@ function soak({ lat, jitter, loss, seed, mode = 'tdm', arena = 'container-yard',
   H.run(1);
   assert.ok(!a.match.held, '只剩一人時繼續打');
   assert.ok(!a.world.player.alive && a.world.tanks.find((t) => t.owner === 'id-h').alive);
-  m.world.kill(m.tankOf('id-h'), null);
-  H.run(0.4);
-  assert.ok(a.match.held && a.match.held.fail && a.match.held.next === 19, '兩人都被擊毀就回存檔點');
-  H.run(5);
-  assert.equal(a.match.level, 19, '回到第 20 關');
-  assert.ok(a.world.player.alive, '回存檔點後復活');
   H.drop('a');
   H.run(0.4);
   assert.ok(m.tankOf('id-a').ai, '2P 斷線由電腦接手');
+  m.world.kill(m.tankOf('id-h'), null);
+  H.run(0.4);
+  assert.ok(host.match.held && host.match.held.fail && host.match.held.next === 19, '兩人都被擊毀');
+  H.run(COOP.fail + 0.5);
+  assert.equal(H.server.match, null, '全滅後結束這次冒險');
+  assert.equal(host.room.phase, 'lobby', '回到房間');
+  assert.equal(host.room.start, 19, '房間改成從存檔點開始');
 }
 
 {

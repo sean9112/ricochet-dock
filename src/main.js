@@ -473,9 +473,9 @@ installed.addEventListener('change', syncFull);
 
 let settleTimers = [];
 function unscroll() {
+  if (document.activeElement instanceof HTMLInputElement) return;
   if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
-  const se = document.scrollingElement;
-  if (se && (se.scrollTop || se.scrollLeft)) { se.scrollTop = 0; se.scrollLeft = 0; }
+  for (const el of [document.scrollingElement, document.body]) if (el && (el.scrollTop || el.scrollLeft)) { el.scrollTop = 0; el.scrollLeft = 0; }
 }
 function settle() {
   settleTimers.forEach(clearTimeout);
@@ -488,6 +488,7 @@ addEventListener('orientationchange', settle);
 if (screen.orientation) screen.orientation.addEventListener('change', settle);
 if (window.visualViewport) visualViewport.addEventListener('resize', settle);
 addEventListener('scroll', unscroll, { passive: true });
+document.addEventListener('focusout', () => setTimeout(settle, 50));
 new ResizeObserver(() => resize()).observe(host);
 
 function toggleMute() {

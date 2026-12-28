@@ -18,15 +18,19 @@
   --safe-l: env(safe-area-inset-left, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
+  --sea0: #c9f6f1;
+  --sea1: #8edcf0;
+  --sea2: #7cc8ee;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
-html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; background: #bfeff0; }
+html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
+html { background: linear-gradient(var(--sea0) 33.34%, var(--sea1) 51.67%, var(--sea2) 66.66%) center / 100% 300% no-repeat var(--sea2); }
 body { position: fixed; inset: 0; height: 100dvh; }
 body { color: var(--text); font: 700 16px/1.5 var(--font); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 h1, h2, h3, p, ul, dl, dd { margin: 0; padding: 0; }
 canvas { display: block; }
-#stage { position: fixed; inset: 0; overflow: hidden; touch-action: none; background: #bfeff0; }
+#stage { position: fixed; inset: 0; overflow: hidden; touch-action: none; }
 #stage canvas { touch-action: none; }
 body:is([data-mode=play], [data-mode=net]), body:is([data-mode=play], [data-mode=net]) button { touch-action: none; }
 :is([data-mode=play], [data-mode=net]) #stage { cursor: none; }
@@ -70,6 +74,10 @@ svg { display: block; width: 100%; fill: currentColor; }
 #where { padding: 0 14px 0 5px; gap: 8px; }
 #where b { display: grid; place-items: center; min-width: 32px; height: 32px; padding: 0 6px; border-radius: 10px; background: var(--ink); color: var(--paper); font: 900 19px/1 var(--font); }
 #where span { font-weight: 900; }
+#roomTag { display: flex; justify-content: center; align-items: baseline; gap: 10px; margin-top: -4px; }
+#roomTag small { font-size: 13px; color: var(--soft); }
+#roomTag b { font-size: 24px; font-weight: 900; letter-spacing: .25em; margin-right: -.25em; user-select: text; -webkit-user-select: text; }
+body.side #roomTag b { font-size: 20px; }
 #lives { padding: 0 12px 0 6px; gap: 2px; background: #dcebff; }
 #lives span, #foes span { display: flex; align-items: center; font-weight: 900; }
 #foes { padding: 0 12px 0 6px; gap: 8px; background: #ffe1ea; }
@@ -89,12 +97,12 @@ svg { display: block; width: 100%; fill: currentColor; }
 .stick::before { content: ""; position: absolute; left: -58px; top: -58px; width: 116px; height: 116px; border-radius: 50%; background: rgba(42, 48, 98, .18); border: 3px solid rgba(42, 48, 98, .55); }
 .stick i { position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; border-radius: 50%; background: var(--sun); border: var(--edge); box-shadow: 0 3px 0 var(--ink); }
 
-:root { --zone: min(170px, 42vw, 42vh); }
+:root { --zone: min(clamp(124px, 34vh, 280px), 40vw); }
 .zone { position: fixed; z-index: 1; bottom: var(--safe-b); width: var(--zone); height: var(--zone); pointer-events: none; display: none; }
-#zoneL { left: var(--safe-l); }
+#zoneL { left: calc(var(--safe-l) * .5); }
 #zoneR { right: var(--safe-r); }
-.zone::before { content: ""; position: absolute; left: 50%; top: 50%; width: 92px; height: 92px; margin: -46px 0 0 -46px; border-radius: 50%; background: rgba(42, 48, 98, .1); border: 3px dashed rgba(42, 48, 98, .38); transition: opacity .15s; }
-.zone::after { content: ""; position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; background: rgba(255, 210, 94, .55); border: 3px solid rgba(42, 48, 98, .45); transition: opacity .15s; }
+.zone::before { content: ""; position: absolute; left: 50%; top: 50%; width: min(calc(var(--zone) * .56), 116px); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; background: rgba(42, 48, 98, .1); border: 3px dashed rgba(42, 48, 98, .38); transition: opacity .15s; }
+.zone::after { content: ""; position: absolute; left: 50%; top: 50%; width: min(calc(var(--zone) * .21), 44px); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; background: rgba(255, 210, 94, .55); border: 3px solid rgba(42, 48, 98, .45); transition: opacity .15s; }
 #zoneR::after { background: rgba(255, 122, 168, .55); }
 .zone.busy::before, .zone.busy::after { opacity: 0; }
 .touch:is([data-mode=play], [data-mode=net]):not([data-ctrl=tri]) #zoneL, .touch[data-ctrl=twin]:is([data-mode=play], [data-mode=net]) #zoneR { display: block; }
