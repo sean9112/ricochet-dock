@@ -67,12 +67,11 @@ for (const a of ARENAS) {
   assert.equal(r.apply('u0', { type: 'bot', slot: empty, on: true }), false, '有人的位子不能加電腦');
   assert.equal(r.apply('u0', { type: 'bot', slot: 0, on: false }), false, '不能把真人移除');
 
-  for (let i = 1; i < 9; i++) if (i !== 2) r.apply('u' + i, { type: 'ready', on: true });
-  r.apply('u10', { type: 'ready', on: true });
-  assert.ok(r.apply('u0', { type: 'arena', arena: 'harbor-canal' }));
-  assert.equal(r.apply('u0', { type: 'start' }), false, '改設定後要重新準備');
+  assert.equal(r.apply('u0', { type: 'start' }), false, '還有人沒準備不能開');
   for (let i = 1; i < 11; i++) r.apply('u' + i, { type: 'ready', on: true });
-  assert.ok(r.apply('u0', { type: 'start' }));
+  assert.ok(r.apply('u0', { type: 'arena', arena: 'harbor-canal' }));
+  assert.ok(r.apply('u0', { type: 'tank', key: 'max', value: 5 }));
+  assert.ok(r.apply('u0', { type: 'start' }), '房主改設定後不用重新準備');
   assert.equal(r.apply('u1', { type: 'seat', slot: 0 }), false, '開打後不能換位子');
   assert.equal(r.apply('u0', { type: 'tank', key: 'max', value: 1 }), false, '開打後不能改設定');
   assert.ok(r.apply('late', { type: 'join', name: '晚到' }), '比賽中可以進來觀戰');

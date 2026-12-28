@@ -30,8 +30,6 @@ export class Room {
 
   people() { return [...this.state.slots, ...this.state.bench].filter((p) => p && !p.bot); }
 
-  unready() { for (const p of this.state.slots) if (p && !p.bot) p.ready = false; }
-
   apply(id, act) {
     const s = this.state, me = this.find(id), lobby = s.phase === 'lobby', host = id === s.host;
     switch (act.type) {
@@ -97,24 +95,20 @@ export class Room {
       case 'mode':
         if (!host || !lobby || !MODES[act.mode]) return false;
         s.mode = act.mode;
-        this.unready();
         return true;
       case 'arena':
         if (!host || !lobby || !arena(act.arena)) return false;
         s.arena = act.arena;
-        this.unready();
         return true;
       case 'ff':
         if (!host || !lobby) return false;
         s.ff = !!act.on;
-        this.unready();
         return true;
       case 'tank': {
         if (!host || !lobby || !TANK_OPTIONS[act.key] || !TANK_OPTIONS[act.key].includes(act.value)) return false;
         const next = { ...s.tank, [act.key]: act.value };
         if (!next.max && !next.mines) return false;
         s.tank = next;
-        this.unready();
         return true;
       }
       case 'start': {
@@ -135,7 +129,7 @@ export class Room {
 
   finish() {
     this.state.phase = 'lobby';
-    this.unready();
+    for (const p of this.state.slots) if (p && !p.bot) p.ready = false;
   }
 
   createMatch(localId, opt = {}) {
