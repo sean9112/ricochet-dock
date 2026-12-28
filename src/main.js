@@ -605,9 +605,53 @@ $('btnSound').classList.toggle('muted', save.muted);
 syncToggles();
 syncFull();
 
+let blank = false, healTimer = 0, heals = [];
+const glLost = () => { const gl = game && game.renderer && game.renderer.gl; return !!(gl && gl.isContextLost()); };
+function onLost() {
+  if (mode === 'play') setMode('pause');
+  blank = true;
+  queueHeal(300);
+}
+function queueHeal(ms) {
+  clearTimeout(healTimer);
+  healTimer = setTimeout(heal, ms);
+}
+function heal() {
+  if (!blank || document.visibilityState !== 'visible') return;
+  const now = Date.now();
+  heals = heals.filter((t) => now - t < 60000);
+  if (heals.length >= 5) return queueHeal(15000);
+  heals.push(now);
+  blank = false;
+  const old = game;
+  game = null;
+  if (view) view.onFrame = null;
+  view = null;
+  if (old) {
+    try { old.canvas.remove(); } catch {}
+    try { old.destroy(true); } catch {}
+  }
+  try { makeGame(revive); } catch { blank = true; queueHeal(3000); }
+}
+function watch(scene) {
+  const g = scene.game;
+  g.canvas.addEventListener('webglcontextlost', () => { if (g === game) onLost(); });
+}
+function revive(scene) {
+  view = scene;
+  view.onFrame = frame;
+  watch(scene);
+  resize();
+}
+const check = () => { if (document.visibilityState !== 'visible') return; if (glLost()) onLost(); else if (blank) queueHeal(100); };
+document.addEventListener('visibilitychange', check);
+addEventListener('pageshow', check);
+setInterval(check, 1500);
+
 function boot(scene) {
   view = scene;
-  input = createInput(game.canvas, $('stick'));
+  watch(scene);
+  input = createInput(host, $('stick'));
   input.ctrl = save.ctrl;
   input.on('pause', pause);
   input.on('touch', (on) => { body.classList.toggle('touch', on); layout(true); });
@@ -619,7 +663,7 @@ function boot(scene) {
   invite();
   addEventListener('hashchange', invite);
   body.classList.add('ready');
-  if (!fontsReady) fontWait.then(() => { view.stale = true; layout(true); });
+  if (!fontsReady) fontWait.then(() => { if (view) view.stale = true; layout(true); });
 }
 
 audio.prepare();
@@ -628,7 +672,7 @@ let fontsReady = false;
 const fontWait = document.fonts
   ? Promise.all(['900 40px "Noto Sans TC"'].map((f) => document.fonts.load(f, HINT_TEXT))).then(() => { fontsReady = true; }, () => {})
   : Promise.resolve();
-Promise.race([fontWait, new Promise((r) => setTimeout(r, 600))]).then(() => {
+function makeGame(ready) {
   const { cw, ch } = size();
   dpr = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(9e6 / (cw * ch)));
   game = new Phaser.Game({
@@ -642,8 +686,9 @@ Promise.race([fontWait, new Promise((r) => setTimeout(r, 600))]).then(() => {
     input: { keyboard: false, mouse: false, touch: false, gamepad: false },
     audio: { noAudio: true },
     render: { antialias: true, powerPreference: 'high-performance', skipUnreadyShaders: true },
-    scene: [new Stage(boot)],
+    scene: [new Stage(ready)],
   });
-});
+}
+Promise.race([fontWait, new Promise((r) => setTimeout(r, 600))]).then(() => makeGame(boot));
 
 window.__game = { multi, get input() { return input; }, get world() { return world; }, get mode() { return mode; }, get phase() { return phase; }, get run() { return run; }, startRun, get view() { return view; }, get game() { return game; } };
