@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { ARENAS } from '../src/arenas.js';
-import { Match } from '../src/match.js';
+import { Match, Campaign, COOP } from '../src/match.js';
+import { LEVELS } from '../src/levels.js';
 import { Room, SEATS, BENCH, makeCode, validCode } from '../src/room.js';
 import { World } from '../src/world.js';
 import { CELL, COLS, ROWS, TYPES, BLAST_R, customTank } from '../src/config.js';
@@ -299,4 +300,78 @@ for (const mode of ['tdm', 'rounds']) for (const a of ARENAS) {
   assert.ok(sum[0] + sum[1] >= N * 3, `${a.name} 打不起來`);
   console.log(`${mode === 'tdm' ? '死鬥' : '回合'}  ${a.name.padEnd(6, '　')} ${N}    ${win.join('   ')}   ${(sum[0] / N).toFixed(1)} : ${(sum[1] / N).toFixed(1)}   ${(sec / N).toFixed(0)}`);
 }
+{
+  const r = new Room('COOP', { net: 'host', kind: 'coop' }), s = r.state;
+  assert.equal(s.slots.length, 2, '雙人房兩個位子');
+  assert.equal(s.ff, true, '雙人冒險預設開友傷');
+  assert.ok(r.apply('h', { type: 'join', name: '房主', reach: 12 }));
+  assert.ok(r.apply('g', { type: 'join', name: '同學', reach: 25 }));
+  assert.ok(r.apply('x', { type: 'join', name: '路人' }));
+  assert.deepEqual(s.slots.map((p) => p.id), ['h', 'g']);
+  assert.equal(s.bench[0].id, 'x', '第三人進觀眾席');
+  assert.equal(r.teamOf(1), 0, '兩人同一隊');
+  assert.equal(r.apply('h', { type: 'bot', slot: 1, on: false }), false, '雙人房沒有電腦');
+  assert.equal(r.apply('h', { type: 'mode', mode: 'rounds' }), false);
+  assert.equal(r.apply('h', { type: 'arena', arena: ARENAS[1].id }), false);
+  assert.equal(r.apply('h', { type: 'tank', key: 'max', value: 3 }), false);
+  assert.equal(r.apply('h', { type: 'level', level: 19 }), false, '房主沒到過第 20 關');
+  assert.equal(r.apply('h', { type: 'level', level: 5 }), false, '只能從存檔點開始');
+  assert.equal(r.apply('g', { type: 'level', level: 9 }), false, '只有房主能選');
+  assert.ok(r.apply('h', { type: 'level', level: 9 }));
+  assert.equal(r.apply('h', { type: 'start' }), false, '2P 要準備');
+  assert.ok(r.apply('g', { type: 'ready', on: true }));
+  assert.ok(r.apply('h', { type: 'ff', on: false }));
+  assert.ok(s.slots[1].ready, '改設定不用重新準備');
+  assert.ok(r.apply('h', { type: 'host', to: 'x' }));
+  assert.equal(s.start, 0, '換房主後存檔點不能超過新房主的進度');
+  assert.ok(r.apply('x', { type: 'host', to: 'g' }));
+  assert.ok(r.apply('g', { type: 'level', level: 19 }));
+  assert.ok(r.apply('g', { type: 'leave' }));
+  assert.equal(s.host, 'h');
+  assert.equal(s.start, 9, '房主離開後改成新房主到過的存檔點');
+  assert.equal(r.apply('h', { type: 'start' }), false, '少一人不能開');
+  assert.ok(r.apply('x', { type: 'seat', slot: 1 }));
+  assert.ok(r.apply('x', { type: 'ready', on: true }));
+  assert.ok(r.apply('h', { type: 'start' }));
+  const m = r.createMatch(null, { rng: seeded(5) });
+  assert.ok(m instanceof Campaign);
+  assert.equal(m.level, 9);
+  assert.equal(m.rules.ff, false);
+  assert.deepEqual(m.world.tanks.filter((t) => t.owner).map((t) => t.team), [0, 0]);
+  assert.deepEqual(m.world.tanks.filter((t) => t.owner).map((t) => t.kind), ['player', 'player'], '用玩家戰車');
+}
+
+{
+  const roster = [{ id: 'a', name: 'A', team: 0 }, { id: 'b', name: 'B', team: 0 }];
+  const run = (m, sec) => { const ev = []; for (let t = 0; t < sec; t += 1 / 120) { m.step(1 / 120); ev.push(...m.events.splice(0)); m.world.events.length = 0; } return ev; };
+  const m = new Campaign(roster, { start: 14, rng: seeded(9) });
+  run(m, COOP.delay + 0.1);
+  m.world.kill(m.tankOf('a'), null);
+  assert.deepEqual(run(m, 1).map((e) => e.e), [], '一人被擊毀時繼續');
+  const a = m.tankOf('b');
+  assert.ok(a.alive);
+  for (const t of m.world.enemies) m.world.kill(t, a);
+  let ev = run(m, 0.1);
+  assert.deepEqual(ev.map((e) => e.e), ['clear']);
+  assert.equal(m.control('b', { fire: true }), undefined, '過關後不能開火');
+  ev = run(m, COOP.clear);
+  assert.deepEqual(ev.map((e) => e.e), ['newLevel']);
+  assert.equal(m.level, 15);
+  assert.ok(m.tankOf('a').alive, '被擊毀的人下一關復活');
+  run(m, COOP.delay + 0.1);
+  for (const t of m.world.tanks) if (t.owner) m.world.kill(t, null);
+  ev = run(m, 0.1);
+  assert.deepEqual(ev.map((e) => [e.e, e.next]), [['fail', 9]], '兩人都被擊毀回到第 10 關');
+  run(m, COOP.fail);
+  assert.equal(m.level, 9);
+  const last = new Campaign(roster, { start: LEVELS.length - 1, rng: seeded(3) });
+  run(last, COOP.delay + 0.1);
+  for (const t of last.world.enemies) last.world.kill(t, last.tankOf('a'));
+  run(last, COOP.clear + 0.2);
+  assert.ok(last.over && last.winner === 0, '打完最後一關就結束');
+  const p = new Campaign(roster, { start: 0, rng: seeded(4) });
+  p.paused = 'a';
+  assert.equal(p.control('a', { fire: true, x: 1, y: 0 }), undefined, '暫停時不能操作');
+}
+
 console.log('對戰框架檢查通過');

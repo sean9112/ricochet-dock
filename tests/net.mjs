@@ -7,7 +7,7 @@ import { seeded } from '../src/util.js';
 
 const FRAME = 1 / 60;
 
-function harness({ lat = 0.05, jitter = 0.02, loss = 0, seed = 1 } = {}) {
+function harness({ lat = 0.05, jitter = 0.02, loss = 0, seed = 1, kind } = {}) {
   const rnd = seeded(seed);
   let T = 0;
   const queue = [];
@@ -30,7 +30,7 @@ function harness({ lat = 0.05, jitter = 0.02, loss = 0, seed = 1 } = {}) {
     later(at, fn);
   };
   const server = new Server({
-    code: 'TEST', now: () => T + 500, rng: seeded(seed + 7),
+    code: 'TEST', kind, now: () => T + 500, rng: seeded(seed + 7),
     send: (cids, msg, fast) => {
       const text = JSON.stringify(msg);
       for (const cid of cids) {
@@ -40,10 +40,10 @@ function harness({ lat = 0.05, jitter = 0.02, loss = 0, seed = 1 } = {}) {
     },
   });
   H.server = server;
-  H.join = (cid, name, off = rnd() * 100) => {
+  H.join = (cid, name, off = rnd() * 100, reach = 0) => {
     const entry = { up: true, cid };
     entry.client = new Client({
-      id: 'id-' + cid, name, now: () => T + off,
+      id: 'id-' + cid, name, reach, now: () => T + off,
       send: (msg, fast) => {
         if (!entry.up) return;
         const text = JSON.stringify(msg);
@@ -274,6 +274,103 @@ function soak({ lat, jitter, loss, seed, mode = 'tdm', arena = 'container-yard',
   const q = (arr, f) => arr.length ? arr[Math.min(arr.length - 1, Math.floor(arr.length * f))] : 0;
   const lasting = [...seen.values()].filter((n) => n > 12).length;
   return { kills, p50: q(errs, 0.5), p99: q(errs, 0.99), maxErr, missing, checks, stray, lasting, me99: q(meErr, 0.99), samples: errs.length };
+}
+
+{
+  const H = harness({ lat: 0.06, jitter: 0.02, seed: 31, kind: 'coop' });
+  const host = H.join('h', '房主', 20, 19);
+  H.run(0.3);
+  const a = H.join('a', '同學', 50, 0);
+  H.run(0.5);
+  const z = H.join('z', '路人');
+  H.run(0.4);
+  assert.equal(a.room.kind, 'coop');
+  assert.deepEqual(a.room.slots.map((p) => p && p.id), ['id-h', 'id-a'], '雙人房只有兩個位子');
+  assert.ok(z.room.bench.some((p) => p && p.id === 'id-z'), '第三個人坐觀眾席');
+  host.act({ type: 'bot', slot: 1, on: false });
+  host.act({ type: 'level', level: 29 });
+  H.run(0.3);
+  assert.equal(a.room.start, 0, '不能選房主沒到過的存檔點');
+  host.act({ type: 'level', level: 19 });
+  a.act({ type: 'level', level: 9 });
+  H.run(0.3);
+  assert.equal(a.room.start, 19, '只有房主能選存檔點');
+  host.act({ type: 'start' });
+  H.run(0.3);
+  assert.equal(host.world, null, '2P 還沒準備不能開');
+  a.act({ type: 'ready', on: true });
+  H.run(0.2);
+  host.act({ type: 'start' });
+  H.run(0.5);
+  const m = H.server.match;
+  assert.equal(m.level, 19);
+  assert.equal(a.match.level, 19, '2P 拿到同一關');
+  assert.deepEqual(a.world.tanks.map((t) => t.id), m.world.tanks.map((t) => t.id));
+  assert.equal(a.world.player.team, 0, '自己是藍色');
+  assert.equal(a.world.tanks.find((t) => t.owner === 'id-h').team, 2, '隊友是綠色');
+  const foes = a.world.tanks.filter((t) => !t.owner);
+  assert.ok(foes.length && foes.every((t) => t.team === 1 && !t.skin && /^[1-9]$/.test(t.kind)), '敵人維持原本的戰車種類');
+  assert.ok(z.world && !z.world.player, '觀眾看得到關卡');
+  const pa = a.world.player, ph = a.world.tanks.find((t) => t.owner === 'id-h');
+  assert.ok(Math.hypot(pa.x - ph.x, pa.y - ph.y) > 30, '兩人出生在不同位置');
+  H.run(2.4);
+  const c0 = m.clock;
+  a.act({ type: 'pause', on: true });
+  H.run(1);
+  assert.equal(m.paused, 'id-a', '2P 可以暫停');
+  assert.equal(host.paused, 'id-a', '房主看到暫停');
+  assert.ok(m.clock - c0 < 0.2, '暫停時時間不走');
+  assert.ok(!host.live && !a.live, '暫停時不能操作');
+  z.act({ type: 'pause', on: false });
+  H.run(0.3);
+  assert.equal(m.paused, 'id-a', '觀眾不能解除暫停');
+  host.act({ type: 'pause', on: false });
+  H.run(0.5);
+  assert.equal(m.paused, null);
+  assert.ok(m.clock - c0 > 0.3, '解除暫停後繼續');
+  const w19 = a.world;
+  for (const t of m.world.enemies) m.world.kill(t, m.tankOf('id-h'));
+  H.run(0.4);
+  assert.ok(a.match.held && a.match.held.clear, '清空敵人就過關');
+  assert.ok(!a.live, '過關後不能再開火');
+  H.run(3);
+  assert.equal(m.level, 20);
+  assert.ok(a.world !== w19 && a.match.level === 20, '兩人一起進下一關');
+  assert.ok(a.world.player.alive && a.world.tanks.find((t) => t.owner === 'id-h').alive);
+  H.run(2.6);
+  m.world.kill(m.tankOf('id-a'), null);
+  H.run(1);
+  assert.ok(!a.match.held, '只剩一人時繼續打');
+  assert.ok(!a.world.player.alive && a.world.tanks.find((t) => t.owner === 'id-h').alive);
+  m.world.kill(m.tankOf('id-h'), null);
+  H.run(0.4);
+  assert.ok(a.match.held && a.match.held.fail && a.match.held.next === 19, '兩人都被擊毀就回存檔點');
+  H.run(5);
+  assert.equal(a.match.level, 19, '回到第 20 關');
+  assert.ok(a.world.player.alive, '回存檔點後復活');
+  H.drop('a');
+  H.run(0.4);
+  assert.ok(m.tankOf('id-a').ai, '2P 斷線由電腦接手');
+}
+
+{
+  const H = harness({ lat: 0.04, jitter: 0.01, seed: 32, kind: 'coop' });
+  const host = H.join('h', '房主', 20, 29);
+  H.run(0.3);
+  const a = H.join('a', '同學', 50, 3);
+  H.run(0.4);
+  host.act({ type: 'level', level: 29 });
+  a.act({ type: 'ready', on: true });
+  H.run(0.3);
+  host.act({ type: 'start' });
+  H.run(3);
+  const m = H.server.match;
+  for (const t of m.world.enemies) m.world.kill(t, m.tankOf('id-a'));
+  H.run(3.4);
+  assert.ok(a.match.over && a.match.over.winner === 0, '打完第 30 關就結束');
+  assert.deepEqual(a.match.over.stats.map((s) => s[0]).sort(), ['id-a', 'id-h'], '結算列出兩位玩家');
+  H.run(7);
+  assert.equal(a.room.phase, 'lobby', '結束後回到房間');
 }
 
 console.log('延遲     抖動  掉包  模式  擊毀  子彈誤差 p50/p99/max   漏看子彈  多看子彈  自己位置誤差 p99');

@@ -1,5 +1,6 @@
 import { World, FLOOR } from './world.js';
 import { arena } from './arenas.js';
+import { LEVELS } from './levels.js';
 import { customTank, STEP, BLAST_R, MINE_HIT } from './config.js';
 import { PROTO } from './server.js';
 import { turnTo } from './util.js';
@@ -8,9 +9,11 @@ const SKIN = ['player', 'foe', 'ally'];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export class Client {
-  constructor({ id, name, now, send }) {
+  constructor({ id, name, reach = 0, now, send }) {
     this.id = id;
     this.name = name;
+    this.reach = reach;
+    this.paused = null;
     this.now = now;
     this.send = send;
     this.room = null;
@@ -36,21 +39,22 @@ export class Client {
     this.move = { x: 0, y: 0 };
   }
 
-  hello() { this.send({ t: 'hello', id: this.id, name: this.name, proto: PROTO }); }
+  hello() { this.send({ t: 'hello', id: this.id, name: this.name, reach: this.reach, proto: PROTO }); }
   act(a) { this.send({ t: 'act', a }); }
   leave() { this.send({ t: 'leave' }); }
 
   hostNow() { return this.now() + (this.offset ?? 0); }
   display() { return this.hostNow() + this.rtt / 2; }
   clock() { const m = this.match; return m ? m.c + (this.display() - m.h) : 0; }
-  get live() { const p = this.world && this.world.player; return !!(p && p.alive && this.match && !this.match.over && this.clock() >= 0); }
+  get running() { const m = this.match; return !!(m && !m.over && !this.paused && this.clock() >= 0); }
+  get live() { const p = this.world && this.world.player; return !!(p && p.alive && this.running && !this.match.held); }
 
   receive(msg) {
     if (!msg || typeof msg !== 'object') return;
     this.heard = this.now();
     switch (msg.t) {
       case 'welcome': this.notes.push({ e: 'welcome', code: msg.code, net: msg.net }); this.lastPing = -Infinity; break;
-      case 'room': this.room = msg.s; this.ping = msg.ping || {}; this.away = msg.away || []; this.notes.push({ e: 'room' }); break;
+      case 'room': this.room = msg.s; this.ping = msg.ping || {}; this.away = msg.away || []; this.paused = msg.pause || null; this.notes.push({ e: 'room' }); break;
       case 'bye': this.notes.push({ e: 'bye', why: msg.why }); break;
       case 'pong': this.pong(msg); break;
       case 'world': this.build(msg); break;
@@ -74,11 +78,12 @@ export class Client {
   build(m) {
     if (this.offset === null) this.offset = m.at - this.now();
     const roster = m.roster.map((r) => ({ ...r, local: r.id === this.id }));
-    const w = new World(arena(m.arena), { roster, mirror: true, friendlyFire: !!m.rules.ff, tank: customTank(m.tank), rng: () => 0.5 });
+    const coop = m.kind === 'coop', level = coop ? LEVELS[m.level] : arena(m.arena);
+    const w = new World(level, { roster, coop, mirror: true, friendlyFire: !!m.rules.ff, tank: m.tank ? customTank(m.tank) : undefined, rng: () => 0.5 });
     const me = w.player;
     for (const t of w.tanks) t.side = t.team;
     for (const t of w.tanks) Object.assign(t, { team: me ? (t === me ? 0 : t.side === me.side ? 2 : 1) : t.side, ox: 0, oy: 0, n: null, bornAt: 0 });
-    for (const t of w.tanks) t.skin = SKIN[t.team];
+    for (const t of w.tanks) if (t.owner) t.skin = SKIN[t.team];
     this.byId = new Map(w.tanks.map((t) => [t.id, t]));
     for (const [id, x, y, hull, turret, alive, epoch, shield] of m.tanks) {
       const t = this.byId.get(id);
@@ -90,7 +95,7 @@ export class Client {
     w.time = m.time;
     this.world = w;
     this.wid = m.wid;
-    this.match = { mode: m.mode, rules: m.rules, tank: m.tank, c: m.clock, h: m.at, score: m.score, round: m.round, overtime: m.overtime, over: null };
+    this.match = { kind: m.kind, level: m.level, mode: m.mode, rules: m.rules, tank: m.tank, c: m.clock, h: m.at, score: m.score, round: m.round, overtime: m.overtime, over: null, held: null };
     this.lastSnap = -Infinity;
     this.acc = 0;
     this.sent = null;
@@ -179,6 +184,16 @@ export class Client {
       }
       case 'R': this.match.score = [c[3], c[4]]; this.notes.push({ e: 'round', round: c[1], win: c[2], score: [c[3], c[4]] }); break;
       case 'V': this.match.overtime = true; this.notes.push({ e: 'overtime' }); break;
+      case 'L': case 'X': {
+        this.match.held = c[0] === 'L' ? { clear: true, level: c[1], time: c[2] } : { fail: true, level: c[1], next: c[2] };
+        if (c[0] === 'L') {
+          for (const b of w.bullets) if (b.alive) w.endBullet(b, 'pop');
+          for (const m of w.mines) if (m.alive) { m.alive = false; m.owner.mines--; }
+          w.mines = [];
+        }
+        this.notes.push({ e: c[0] === 'L' ? 'clear' : 'fail', ...this.match.held });
+        break;
+      }
       case 'O': this.match.over = { winner: c[1], score: [c[2], c[3]], stats: c[4] }; this.match.score = [c[2], c[3]]; this.notes.push({ e: 'over', ...this.match.over }); break;
     }
   }
@@ -311,12 +326,12 @@ export class Client {
     this.beat();
     const w = this.world;
     if (!w) return;
-    const p = w.player, running = this.match && !this.match.over && this.clock() >= 0;
-    if (running) {
+    const p = w.player;
+    if (this.running) {
       this.acc += real;
       let n = 0;
       while (this.acc >= STEP && n++ < 30) {
-        if (p) { const live = p.alive; p.input.x = live ? this.move.x : 0; p.input.y = live ? this.move.y : 0; }
+        if (p) { const live = this.live; p.input.x = live ? this.move.x : 0; p.input.y = live ? this.move.y : 0; }
         w.step(STEP);
         this.ghosts();
         this.boom();
@@ -336,7 +351,7 @@ export class Client {
       t.turret = turnTo(t.turret, t.n.turret, 20 * real);
       t.vx = t.n.vx; t.vy = t.n.vy;
     }
-    if (p && p.alive && this.match && !this.match.over) {
+    if (p && p.alive && this.match && !this.match.over && !this.paused) {
       const s = this.sent, moved = !s || Math.hypot(p.x - s.x, p.y - s.y) > 0.05 || Math.abs(p.turret - s.r) > 0.002;
       if ((moved && now - this.lastSent > 1 / 60 - 0.002) || now - this.lastSent > 0.1) this.report({});
     }

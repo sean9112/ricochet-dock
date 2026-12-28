@@ -23,8 +23,8 @@ function crosses(w, b, i) {
 }
 
 export class Server {
-  constructor({ code, net = 'host', now, send, rng = Math.random }) {
-    this.room = new Room(code, { net });
+  constructor({ code, net = 'host', kind = 'versus', now, send, rng = Math.random }) {
+    this.room = new Room(code, { net, kind });
     this.now = now;
     this.send = send;
     this.rng = rng;
@@ -96,7 +96,7 @@ export class Server {
     if (old && old !== L) { this.out([old.cid], { t: 'bye', why: 'replaced' }); this.links.delete(old.cid); }
     if (this.room.find(id)) {
       if (this.match && this.away.has(id)) { this.match.back(id); this.away.delete(id); }
-    } else if (!this.room.apply(id, { type: 'join', name: msg.name })) return this.out([L.cid], { t: 'bye', why: 'full' });
+    } else if (!this.room.apply(id, { type: 'join', name: msg.name, reach: msg.reach })) return this.out([L.cid], { t: 'bye', why: 'full' });
     L.id = id;
     L.ack = -1;
     this.out([L.cid], { t: 'welcome', you: id, code: this.code, net: this.room.state.net, proto: PROTO });
@@ -106,14 +106,23 @@ export class Server {
 
   act(id, a) {
     if (!a || typeof a !== 'object' || a.type === 'join' || a.type === 'leave') return;
+    if (a.type === 'pause') return this.pause(id, !!a.on);
     if (!this.room.apply(id, a)) return;
     this.dirty = true;
     if (a.type === 'start') this.begin();
     if (a.type === 'end') this.stop();
   }
 
+  pause(id, on) {
+    const m = this.match, seat = this.room.find(id);
+    if (!m || m.mode !== 'coop' || m.over || !seat || seat.list !== this.room.state.slots) return;
+    if (on === !!m.paused) return;
+    m.paused = on ? id : null;
+    this.dirty = true;
+  }
+
   begin() {
-    this.cfg = { ...this.room.state.tank };
+    this.cfg = this.room.coop ? null : { ...this.room.state.tank };
     this.match = this.room.createMatch(null, { rng: this.rng, net: true });
     this.away = new Set();
     this.simT = this.now();
@@ -141,7 +150,7 @@ export class Server {
   worldMsg() {
     const m = this.match, w = m.world, at = this.simT;
     return {
-      t: 'world', wid: this.wid, arena: m.arena.id, mode: m.mode, rules: m.rules, tank: this.cfg,
+      t: 'world', wid: this.wid, kind: this.room.state.kind, arena: m.arena.id, level: m.level, mode: m.mode, rules: m.rules, tank: this.cfg,
       roster: m.roster.map(({ id, name, team, bot }) => ({ id, name, team, bot: !!bot })),
       time: w.time, at, clock: m.clock, score: [...m.score], round: m.round, overtime: m.overtime,
       crates: [...w.crates],
@@ -184,6 +193,8 @@ export class Server {
     for (const ev of m.events) {
       if (ev.e === 'round') this.pending.push(['R', ev.round, ev.win, ...ev.score]);
       else if (ev.e === 'overtime') this.pending.push(['V']);
+      else if (ev.e === 'clear') this.pending.push(['L', ev.level, r1(ev.time)]);
+      else if (ev.e === 'fail') this.pending.push(['X', ev.level, ev.next]);
       else if (ev.e === 'over') this.pending.push(['O', ev.winner, ...ev.score, [...m.players.values()].map((p) => [p.id, p.kills, p.deaths])]);
     }
     m.events.length = 0;
@@ -220,7 +231,8 @@ export class Server {
     for (const L of [...this.links.values()]) if (L.cid !== 'L' && now - L.seen > SILENT) { this.out([L.cid], { t: 'bye', why: 'timeout' }); this.disconnect(L.cid); }
     if (m) {
       let n = 0;
-      while (!m.over && this.simT + STEP <= now && n < 240) {
+      if (m.paused) this.simT = now;
+      while (!m.over && !m.paused && this.simT + STEP <= now && n < 240) {
         const w = m.world;
         m.step(STEP);
         this.simT += STEP;
@@ -247,7 +259,7 @@ export class Server {
       this.roomAt = now;
       const ping = {};
       for (const L of this.links.values()) if (L.id) ping[L.id] = Math.round(L.rtt * 1000);
-      this.broadcast({ t: 'room', s: this.room.state, ping, away: [...this.away] });
+      this.broadcast({ t: 'room', s: this.room.state, ping, away: [...this.away], pause: (m && m.paused) || null });
     }
   }
 }

@@ -2,6 +2,7 @@ import { Client } from './client.js';
 import { TRANSPORTS } from './net.js';
 import { ARENAS, arena } from './arenas.js';
 import { SEATS, validCode } from './room.js';
+import { LEVELS, ZONE_OF, STARTS } from './levels.js';
 import { MODES } from './match.js';
 import { TANK_OPTIONS } from './config.js';
 
@@ -56,13 +57,15 @@ export function createMulti(ctx) {
   const { $, audio, W } = ctx;
   let client = null, link = null, hosting = null, code = '', stage = 'off', lastWorld = null;
   let queued = [], lobbyKey = '', dead = null, overAt = 0, cardKey = '', retry = 0, leaving = false, lock = null;
-  let token = 0, retryTimer = 0, hiddenAt = 0, parked = false, shownRules = '';
+  let token = 0, retryTimer = 0, hiddenAt = 0, parked = false, shownRules = '', want = 'versus', pauseShown = false, foesKey = '';
   const now = () => performance.now() / 1000;
 
   const msg = (text) => { $('mpMsg').textContent = text || ''; };
   const errText = (e) => WHY[e && e.type] || WHY[e] || '連不上配對伺服器，請稍後再試';
 
-  function open(preset = '') {
+  function open(preset = '', kind = 'versus') {
+    want = kind;
+    $('mpTitle').textContent = preset ? '加入房間' : kind === 'coop' ? '雙人冒險' : '對戰';
     msg('');
     let name = '';
     try { name = localStorage.getItem(NAME_KEY) || ''; } catch {}
@@ -96,7 +99,7 @@ export function createMulti(ctx) {
     leaving = false;
     clearTimeout(retryTimer);
     retry = 0;
-    client = new Client({ id: sessionId(), name: myName(), now, send });
+    client = new Client({ id: sessionId(), name: myName(), reach: ctx.reach(), now, send });
     lastWorld = null; lobbyKey = ''; dead = null; overAt = 0;
   }
 
@@ -106,7 +109,7 @@ export function createMulti(ctx) {
       await loadPeer();
       let pending = [];
       makeClient((m) => (hosting ? hosting.send(m) : pending.push(m)));
-      hosting = await NET.open((m) => client && client.receive(m));
+      hosting = await NET.open((m) => client && client.receive(m), { kind: want });
       for (const m of pending) hosting.send(m);
       code = hosting.code;
       client.hello();
@@ -168,7 +171,11 @@ export function createMulti(ctx) {
     if (link && client.heard && now() - client.heard > 6) lost('timeout');
   }, 1000);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+    if (document.visibilityState === 'hidden') {
+      hiddenAt = Date.now();
+      if (coopPlayer() && stage === 'game' && !client.paused && !client.match.held) client.act({ type: 'pause', on: true });
+      return;
+    }
     if (client && !hosting && link && hiddenAt && Date.now() - hiddenAt > 8000) lost('timeout');
     hiddenAt = 0;
   });
@@ -205,6 +212,10 @@ export function createMulti(ctx) {
     for (const id of ['netMenu', 'netResult', 'mpName']) $(id).hidden = true;
     $('feed').replaceChildren();
     $('watching').hidden = true;
+    document.body.classList.remove('coop');
+    if (pauseShown) audio.pauseSong(false);
+    pauseShown = false;
+    $('nmWho').hidden = true;
     try { history.replaceState(null, '', location.pathname + location.search); } catch {}
     ctx.goTitle();
     if (text) { open(); $('mpPick').hidden = false; $('mpNameForm').hidden = true; $('mpWho').textContent = myName(); msg(text); }
@@ -213,6 +224,9 @@ export function createMulti(ctx) {
   const me = () => client && client.room && [...client.room.slots, ...client.room.bench].find((p) => p && p.id === client.id);
   const amHost = () => client && client.room && client.room.host === client.id;
   const mySeat = () => client && client.room ? client.room.slots.findIndex((p) => p && p.id === client.id) : -1;
+  const isCoop = () => !!(client && client.room && client.room.kind === 'coop');
+  const coopPlayer = () => isCoop() && client.match && !client.match.over && mySeat() >= 0;
+  const nameOf = (id) => { const p = client && client.room && [...client.room.slots, ...client.room.bench].find((v) => v && v.id === id); return p ? p.name : '玩家'; };
 
   function renderLobby(force) {
     const r = client && client.room;
@@ -220,31 +234,38 @@ export function createMulti(ctx) {
     const key = JSON.stringify([r, client.ping, client.away]);
     if (key === lobbyKey && !force) return;
     lobbyKey = key;
-    const host = amHost(), lobby = r.phase === 'lobby', seatNo = mySeat();
+    const host = amHost(), lobby = r.phase === 'lobby', seatNo = mySeat(), coop = r.kind === 'coop';
+    $('lobby').classList.toggle('coop', coop);
     const seat = (p, i) => {
       const you = p && p.id === client.id, away = p && client.away.includes(p.id);
       const tags = [p && p.id === r.host ? '<em class="crown">房主</em>' : '', p && p.ready ? '<em class="ok">準備</em>' : '', away ? '<em class="off">斷線</em>' : ''].join('');
       const ping = p && !p.bot && client.ping[p.id] ? `<small>${client.ping[p.id]}ms</small>` : '';
-      const label = p ? `<b>${esc(p.name)}</b>${you ? '<i>你</i>' : ''}${tags}${ping}` : '<span>空位</span>';
+      const no = coop ? `<em class="pn">${i + 1}P</em>` : '';
+      const label = p ? `${no}<b>${esc(p.name)}</b>${you ? '<i>你</i>' : ''}${tags}${ping}` : `${no}<span>空位</span>`;
       let extra = '';
-      if (host && lobby && !p) extra = `<button class="mini" data-bot="${i}" type="button">＋電腦</button>`;
+      if (host && lobby && !p && !coop) extra = `<button class="mini" data-bot="${i}" type="button">＋電腦</button>`;
       if (host && lobby && p && p.bot) extra = `<button class="mini" data-unbot="${i}" type="button">移除</button>`;
       if (host && p && !p.bot && !you) extra = `<button class="mini" data-host="${esc(p.id)}" type="button">交給他</button>`;
       return `<li class="seat${you ? ' me' : ''}${p ? '' : ' empty'}${p && p.bot ? ' bot' : ''}"><button class="sit" data-slot="${i}" type="button" ${p || !lobby ? 'disabled' : ''}>${label}</button>${extra}</li>`;
     };
     const side = seatNo < 0 ? -1 : seatNo < SEATS ? 0 : 1;
-    document.querySelectorAll('#lobby .team .dot').forEach((d, k) => { d.className = 'dot ' + (side < 0 ? (k ? 'b' : 'a') : k === side ? 'ally' : 'foe'); });
-    $('lbA').innerHTML = r.slots.slice(0, SEATS).map((p, i) => seat(p, i)).join('');
-    $('lbB').innerHTML = r.slots.slice(SEATS).map((p, i) => seat(p, i + SEATS)).join('');
+    document.querySelectorAll('#lobby .team h3').forEach((h, k) => {
+      const dot = coop ? 'ally' : side < 0 ? (k ? 'b' : 'a') : k === side ? 'ally' : 'foe';
+      h.innerHTML = `<i class="dot ${dot}"></i>${coop ? '雙人冒險' : TEAM_NAME[k]}`;
+    });
+    $('lbA').innerHTML = r.slots.slice(0, coop ? r.slots.length : SEATS).map((p, i) => seat(p, i)).join('');
+    $('lbB').innerHTML = coop ? '' : r.slots.slice(SEATS).map((p, i) => seat(p, i + SEATS)).join('');
     $('lbBench').innerHTML = r.bench.map((p, i) => {
       const you = p && p.id === client.id;
       const extra = host && p && !you ? `<button class="mini" data-host="${esc(p.id)}" type="button">交給他</button>` : '';
       return `<li class="seat${you ? ' me' : ''}${p ? '' : ' empty'}"><button class="sit" data-bench="${i}" type="button" ${p || !lobby ? 'disabled' : ''}>${p ? `<b>${esc(p.name)}</b>${you ? '<i>你</i>' : ''}${p.id === r.host ? '<em class="crown">房主</em>' : ''}` : '<span>空位</span>'}</button>${extra}</li>`;
     }).join('');
-    const value = (k) => (k === 'arena' ? r.arena : k === 'mode' ? r.mode : k === 'ff' ? r.ff : r.tank[k]);
+    const value = (k) => (k === 'arena' ? r.arena : k === 'mode' ? r.mode : k === 'ff' ? r.ff : k === 'level' ? r.start : r.tank[k]);
     const off = !host || !lobby;
-    const bad = (k, v) => (k === 'max' && v === 0 && !r.tank.mines) || (k === 'mines' && v === 0 && !r.tank.max);
-    const rules = RULES.map(([k, label, opts, pick]) => pick
+    const hostP = [...r.slots, ...r.bench].find((p) => p && p.id === r.host), reach = (hostP && hostP.reach) || 0;
+    const bad = coop ? (k, v) => k === 'level' && v > reach : (k, v) => (k === 'max' && v === 0 && !r.tank.mines) || (k === 'mines' && v === 0 && !r.tank.max);
+    const list = coop ? [['level', '關卡', STARTS.map((n) => [n, `第 ${n + 1} 關`])], RULES.find((x) => x[0] === 'ff')] : RULES;
+    const rules = list.map(([k, label, opts, pick]) => pick
       ? `<label class="rule"><span>${label}</span><select class="pick" data-rule="${k}" ${off ? 'disabled' : ''}>${opts.map(([v, text]) => `<option value="${v}" ${value(k) === v ? 'selected' : ''} ${bad(k, v) ? 'disabled' : ''}>${text}</option>`).join('')}</select></label>`
       : `<div class="rule"><span>${label}</span><div class="seg">${opts.map(([v, text]) => `<button type="button" data-rule="${k}" data-v='${JSON.stringify(v)}' aria-pressed="${value(k) === v}" ${off || bad(k, v) ? 'disabled' : ''}>${text}</button>`).join('')}</div></div>`).join('');
     if (rules !== shownRules) { shownRules = rules; $('lbRules').innerHTML = rules; }
@@ -252,11 +273,12 @@ export function createMulti(ctx) {
     const humans = r.slots.filter((p) => p && !p.bot && p.id !== r.host);
     const waiting = humans.filter((p) => !p.ready).length;
     const teams = [0, 1].map((k) => r.slots.slice(k * SEATS, k * SEATS + SEATS).some(Boolean));
-    if (!lobby) { go.textContent = '比賽進行中'; go.disabled = true; $('lbStatus').textContent = ''; }
+    const short = coop ? !r.slots.every(Boolean) : !(teams[0] && teams[1]);
+    if (!lobby) { go.textContent = coop ? '冒險進行中' : '比賽進行中'; go.disabled = true; $('lbStatus').textContent = ''; }
     else if (host) {
       go.textContent = '開始';
-      go.disabled = !(teams[0] && teams[1]) || waiting > 0;
-      $('lbStatus').textContent = !(teams[0] && teams[1]) ? '兩隊都要有人或電腦' : waiting ? `等待 ${waiting} 人準備` : '';
+      go.disabled = short || waiting > 0;
+      $('lbStatus').textContent = short ? (coop ? '等待 2P 加入' : '兩隊都要有人或電腦') : waiting ? (coop ? '等待 2P 準備' : `等待 ${waiting} 人準備`) : '';
     } else if (seatNo >= 0) {
       go.textContent = mine && mine.ready ? '取消準備' : '準備';
       go.disabled = false;
@@ -285,6 +307,7 @@ export function createMulti(ctx) {
     else if (d.rule) {
       const v = JSON.parse(d.v), k = d.rule;
       if (k === 'arena') client.act({ type: 'arena', arena: v });
+      else if (k === 'level') client.act({ type: 'level', level: v });
       else if (k === 'mode') client.act({ type: 'mode', mode: v });
       else if (k === 'ff') client.act({ type: 'ff', on: v });
       else client.act({ type: 'tank', key: k, value: v });
@@ -308,8 +331,26 @@ export function createMulti(ctx) {
   const sideOf = () => { const w = client.world, p = w && w.player; return p ? p.side : null; };
   const teamLabel = (k) => { const s = sideOf(); return s === null ? TEAM_NAME[k] : k === s ? '我方' : '對方'; };
 
+  function introCard() {
+    const m = client.match, w = client.world, t = -client.clock(), go = t <= 0.6;
+    const key = `L${m.level}${go ? 'go' : ''}`;
+    if (key === cardKey) return;
+    cardKey = key;
+    if (go) {
+      const c = document.querySelector('#card .count');
+      if (c) c.textContent = '開火！';
+      setTimeout(() => { if (cardKey === key) { ctx.hideCard(); cardKey = 'done'; } }, 600);
+      audio.play('go'); audio.intensity(2);
+      return;
+    }
+    const counts = ctx.tally(w.tanks.filter((x) => x.alive && !x.owner)), kinds = Object.keys(counts).sort(ctx.byOrder);
+    ctx.showCard(`<p class="no">第 ${m.level + 1} 關</p><h2>${esc(LEVELS[m.level].name)}</h2><div class="chips"></div><p class="count"></p>`, '');
+    $('card').querySelector('.chips').append(...kinds.map((k) => ctx.chip(k, counts[k], 36)));
+  }
+
   function countdown() {
     const m = client.match;
+    if (m.kind === 'coop') return introCard();
     const t = -client.clock();
     const title = m.mode === 'rounds' ? `第 ${m.round} 回合` : '團隊死鬥';
     const text = t > 0 ? String(Math.ceil(t)) : '開火！';
@@ -351,7 +392,44 @@ export function createMulti(ctx) {
         audio.intensity(3);
         break;
       case 'over': overAt = now() + 1.6; audio.stopSong(0.8); break;
+      case 'clear':
+        if (client.world.player) ctx.unlock(n.level + 1);
+        ctx.showCard(`<p class="no">第 ${n.level + 1} 關</p><h2>清空泊位</h2><div class="chips"><span>⏱ ${n.time.toFixed(1)} 秒</span></div>`, 'big');
+        cardKey = 'held';
+        audio.stopSong(0.5);
+        audio.play('clear');
+        break;
+      case 'fail':
+        ctx.showCard(`<p class="no">第 ${n.level + 1} 關</p><h2>戰車全毀</h2><p class="count">回到第 ${n.next + 1} 關</p>`, '');
+        cardKey = 'held';
+        audio.stopSong(0.4);
+        audio.play('lose');
+        break;
     }
+  }
+
+  function syncPause() {
+    const p = client.paused;
+    if (p && !pauseShown) {
+      openMenu();
+      $('nmWho').textContent = p === client.id ? '你暫停了遊戲' : `${nameOf(p)} 暫停了遊戲`;
+      $('nmWho').hidden = false;
+      audio.pauseSong(true);
+    } else if (!p && pauseShown) {
+      $('netMenu').hidden = true;
+      $('nmWho').hidden = true;
+      audio.pauseSong(false);
+    }
+    pauseShown = !!p;
+  }
+
+  function levelStart(w) {
+    const n = client.match.level, foes = w.tanks.filter((t) => !t.owner).map((t) => t.kind);
+    if (w.player) { ctx.unlock(n); ctx.meet(foes); }
+    audio.song(ctx.SONG[ZONE_OF(n)]);
+    audio.intensity(1);
+    ctx.setLayers(foes);
+    audio.play('start');
   }
 
   function awayNotes() {
@@ -375,9 +453,15 @@ export function createMulti(ctx) {
     lastWorld = w;
     const away = new Set(client.away);
     for (const t of w.tanks) t.away = away.has(t.owner);
+    const coop = client.match.kind === 'coop';
+    document.body.classList.toggle('coop', coop);
+    foesKey = '';
     ctx.layout();
+    if (coop) levelStart(w);
     if (again) return;
     $('netMenu').hidden = true;
+    pauseShown = false;
+    if (coop) return;
     const zone = arena(w.level.id) ? arena(w.level.id).zone : 0;
     audio.song(ctx.SONG[zone]);
     audio.intensity(1);
@@ -393,6 +477,10 @@ export function createMulti(ctx) {
 
   function toLobby() {
     stage = 'lobby';
+    document.body.classList.remove('coop');
+    if (pauseShown) audio.pauseSong(false);
+    pauseShown = false;
+    $('nmWho').hidden = true;
     $('netResult').hidden = true;
     $('netMenu').hidden = true;
     $('feed').replaceChildren();
@@ -406,23 +494,33 @@ export function createMulti(ctx) {
   }
 
   function result() {
-    const o = client.match.over, s = sideOf(), r = client.room;
+    const o = client.match.over, s = sideOf(), r = client.room, coop = client.match.kind === 'coop';
     stage = 'result';
     ctx.hideCard();
-    $('nrTitle').textContent = s === null ? `${TEAM_NAME[o.winner]}獲勝` : o.winner === s ? '勝利' : '落敗';
     const k = s === 1 ? 1 : 0;
-    $('nrScore').innerHTML = `<b class="a">${teamLabel(k)} ${o.score[k]}</b> : <b class="b">${teamLabel(1 - k)} ${o.score[1 - k]}</b>`;
+    if (coop) {
+      $('nrTitle').textContent = '港灣平定';
+      $('nrScore').textContent = `${LEVELS.length} 個泊位全部清空`;
+    } else {
+      $('nrTitle').textContent = s === null ? `${TEAM_NAME[o.winner]}獲勝` : o.winner === s ? '勝利' : '落敗';
+      $('nrScore').innerHTML = `<b class="a">${teamLabel(k)} ${o.score[k]}</b> : <b class="b">${teamLabel(1 - k)} ${o.score[1 - k]}</b>`;
+    }
     const names = new Map(client.world.tanks.map((t) => [t.owner, t]));
     const rows = o.stats.map(([id, k, d]) => ({ id, k, d, t: names.get(id) })).filter((x) => x.t).sort((a, b) => a.t.side - b.t.side || b.k - a.k);
     $('nrTable').innerHTML = `<tr><th></th><th>擊毀</th><th>陣亡</th></tr>` + rows.map((x) => `<tr class="${x.id === client.id ? 'me' : ''}"><td><i class="dot ${['self', 'foe', 'ally'][x.t.team]}"></i>${esc(x.t.name)}</td><td>${x.k}</td><td>${x.d}</td></tr>`).join('');
     $('nrBack').disabled = r.phase !== 'lobby';
     $('netResult').hidden = false;
-    audio.play(s !== null && o.winner === s ? 'victory' : 'lose');
+    audio.play(coop || (s !== null && o.winner === s) ? 'victory' : 'lose');
   }
 
   const tag = (t) => `<b class="t${t.team}">${esc(t.owner === client.id ? '你' : t.name)}</b>`;
   function feed(ev) {
     const v = ev.tank, by = ev.by;
+    if (isCoop()) {
+      if (!v.owner) return;
+      if (by && by !== v && by.owner) return post(`${tag(by)}<span>誤擊</span>${tag(v)}`);
+      return post(`${tag(v)}<span>${by === v ? '自爆' : '被擊毀'}</span>`);
+    }
     if (!by) return post(`${tag(v)}<span>被炸毀</span>`);
     if (by === v) return post(`${tag(v)}<span>自爆</span>`);
     post(by.side === v.side ? `${tag(by)}<span>誤擊</span>${tag(v)}` : `${tag(by)}<span>擊毀</span>${tag(v)}`);
@@ -460,9 +558,29 @@ export function createMulti(ctx) {
     w.events.length = 0;
   }
 
+  function coopHud(m, w) {
+    $('levelNo').textContent = `${m.level + 1}`;
+    $('levelName').textContent = LEVELS[m.level].name;
+    $('watching').hidden = !(sideOf() === null && stage === 'game');
+    const foes = w.tanks.filter((t) => t.alive && !t.owner), left = ctx.tally(foes);
+    const key = JSON.stringify(left) + document.body.className;
+    if (key !== foesKey) {
+      foesKey = key;
+      const sum = document.createElement('span');
+      sum.className = 'sum';
+      sum.textContent = `敵 ×${foes.length}`;
+      $('foes').replaceChildren(...Object.keys(left).sort(ctx.byOrder).map((k) => ctx.chip(k, left[k], 30)), sum);
+      $('foes').hidden = !foes.length;
+    }
+    if (m.held || client.clock() < 0) return;
+    audio.intensity(foes.length === 1 ? 3 : 2);
+    ctx.setLayers(foes.map((t) => t.kind));
+  }
+
   function hud() {
     const m = client.match, w = client.world;
     if (!m || !w) return;
+    if (m.kind === 'coop') return coopHud(m, w);
     const left = m.mode === 'rounds' ? MODES.rounds.round - Math.max(0, client.clock()) : MODES.tdm.time - Math.max(0, client.clock());
     $('levelNo').textContent = m.overtime ? '延長' : fmt(left);
     $('levelName').textContent = m.mode === 'rounds' ? `第 ${m.round} 回合` : '團隊死鬥';
@@ -500,6 +618,7 @@ export function createMulti(ctx) {
     for (const n of client.notes.splice(0)) note(n);
     if (!client) return;
     if (client.world && client.world !== lastWorld && stage !== 'off') startGame();
+    if (stage === 'game' && isCoop()) syncPause();
     if (ctx.mode !== 'net' || !client.world) return;
     const cw = client.world, cp = cw.player;
     events(cw);
@@ -516,23 +635,38 @@ export function createMulti(ctx) {
     if (client.heard && now() - client.heard > 2.5) { if (cardKey !== 'wait') { ctx.showCard('<h2>等待房主</h2>', ''); cardKey = 'wait'; } return; }
     if (cardKey === 'wait') { ctx.hideCard(); cardKey = ''; }
     if (m.over) { if (overAt && now() > overAt) result(); return; }
+    if (m.held) return;
     if (client.clock() < 0.6 && cardKey !== 'done' && cardKey !== 'round') countdown();
     else if (cardKey === 'round' && client.clock() < 0) cardKey = '';
     if (dead && cp && !cp.alive) {
       const by = dead.by && dead.by !== cp ? `被 ${esc(dead.by.name || '電腦')} 擊毀` : '被擊毀了';
-      const rest = m.mode === 'tdm' ? `${Math.max(1, Math.ceil(MODES.tdm.respawn - (now() - dead.at)))} 秒後重生` : '等待這回合結束';
+      const rest = m.kind === 'coop' ? '等待隊友過關' : m.mode === 'tdm' ? `${Math.max(1, Math.ceil(MODES.tdm.respawn - (now() - dead.at)))} 秒後重生` : '等待這回合結束';
       const key = by + rest;
       if (cardKey !== key && cardKey !== 'round') { ctx.showCard(`<h2>${by}</h2><p class="count">${rest}</p>`, ''); cardKey = key; }
     }
   }
 
-  function menu() {
-    if (stage !== 'game') return;
-    const open = $('netMenu').hidden;
-    $('netMenu').hidden = !open;
+  function openMenu() {
+    const coop = isCoop();
+    $('netMenu').hidden = false;
+    $('nmTitle').textContent = coop ? '暫停' : '選單';
+    $('nmResume').textContent = coop ? '繼續' : '回到對戰';
+    $('nmEnd').textContent = coop ? '結束冒險' : '結束這場';
     $('nmEnd').hidden = !amHost();
     $('nmLeave').textContent = hosting ? '關閉房間' : '離開房間';
-    if (open) $('nmResume').focus();
+    $('nmResume').focus();
+  }
+
+  function menu() {
+    if (stage !== 'game') return;
+    if (coopPlayer() && !client.match.held) return client.act({ type: 'pause', on: !client.paused });
+    if ($('netMenu').hidden) openMenu();
+    else resume();
+  }
+
+  function resume() {
+    if (coopPlayer() && client.paused) client.act({ type: 'pause', on: false });
+    $('netMenu').hidden = true;
   }
 
   $('mpNameForm').addEventListener('submit', nameOk);
@@ -541,7 +675,7 @@ export function createMulti(ctx) {
   const on = ctx.on;
   on('mpCreate', () => create());
   on('mpRename', () => { $('mpNameForm').hidden = false; $('mpPick').hidden = true; $('mpNameInput').focus(); });
-  on('nmResume', () => { $('netMenu').hidden = true; });
+  on('nmResume', resume);
   on('nmEnd', () => { $('netMenu').hidden = true; if (client) client.act({ type: 'end' }); });
   on('nmLeave', () => quit(), 'back');
   on('nrBack', () => { if (client && client.room && client.room.phase === 'lobby') toLobby(); });
@@ -559,8 +693,9 @@ export function createMulti(ctx) {
     open, frame, menu, quit,
     get active() { return !!client; },
     get world() { return client && client.world; },
-    get zone() { const w = client && client.world, a = w && arena(w.level.id); return a ? a.zone : 0; },
-    get number() { const w = client && client.world; return w ? 100 + ARENAS.findIndex((a) => a.id === w.level.id) : 100; },
+    get coop() { return isCoop(); },
+    get zone() { const m = client && client.match; if (m && m.kind === 'coop') return ZONE_OF(m.level); const w = client && client.world, a = w && arena(w.level.id); return a ? a.zone : 0; },
+    get number() { const m = client && client.match; if (m && m.kind === 'coop') return m.level + 1; const w = client && client.world; return w ? 100 + ARENAS.findIndex((a) => a.id === w.level.id) : 100; },
     get client() { return client; },
     get stage() { return stage; },
   };

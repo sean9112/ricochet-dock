@@ -36,7 +36,7 @@ function openPeer(id) {
   });
 }
 
-async function hostRoom(onLocal) {
+async function hostRoom(onLocal, opt = {}) {
   if (typeof Peer === 'undefined') throw { type: 'network' };
   let peer = null, code = '';
   for (let i = 0; i < 6 && !peer; i++) {
@@ -47,7 +47,7 @@ async function hostRoom(onLocal) {
   const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
   const links = new Map();
   let n = 0, closed = false;
-  worker.postMessage({ k: 'init', code, net: 'host' });
+  worker.postMessage({ k: 'init', code, net: 'host', kind: opt.kind });
   worker.onmessage = (e) => {
     const { to, msg, fast } = e.data;
     let text = null;

@@ -6,7 +6,7 @@ const now = () => performance.now() / 1000;
 onmessage = (e) => {
   const m = e.data;
   if (m.k === 'init') {
-    server = new Server({ code: m.code, net: m.net, now, send: (to, msg, fast) => postMessage({ k: 'out', to, msg, fast }) });
+    server = new Server({ code: m.code, net: m.net, kind: m.kind, now, send: (to, msg, fast) => postMessage({ k: 'out', to, msg, fast }) });
     setInterval(() => server.tick(), 1000 / 60);
     return;
   }

@@ -58,9 +58,8 @@
     <p class="kicker">跳彈碼頭</p>
   </div>
   <nav class="menu">
-    <button class="go" id="btnStart" type="button">開始遊戲</button>
-    <button id="btnLevels" type="button">選擇關卡</button>
-    <button id="btnMulti" type="button">多人對戰</button>
+    <button class="go" id="btnAdventure" type="button">冒險</button>
+    <button id="btnVersus" type="button">對戰</button>
     <button id="btnCodex" type="button">戰車圖鑑</button>
     <button id="btnSettings" type="button">設定</button>
     <button id="ctrlTip" type="button">操作方式：<b></b>・可在設定切換</button>
@@ -108,9 +107,17 @@
   </div>
 </section>
 
+<section class="panel" id="adventure" hidden>
+  <div class="sheet">
+    <header><h2>冒險</h2><button class="icon close" data-close type="button" aria-label="關閉"><svg viewBox="0 0 24 24"><path class="line" d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+    <section class="way"><h3>單人</h3><button class="go" id="btnStart" type="button">開始遊戲</button><button id="btnLevels" type="button">選擇關卡</button></section>
+    <section class="way"><h3>雙人</h3><button id="btnCoop" type="button">建立或加入房間</button></section>
+  </div>
+</section>
+
 <section class="panel" id="mpName" hidden>
   <div class="sheet">
-    <header><h2>多人對戰</h2><button class="icon close" data-close type="button" aria-label="關閉"><svg viewBox="0 0 24 24"><path class="line" d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+    <header><h2 id="mpTitle">對戰</h2><button class="icon close" data-close type="button" aria-label="關閉"><svg viewBox="0 0 24 24"><path class="line" d="M6 6l12 12M18 6L6 18"/></svg></button></header>
     <form id="mpNameForm" class="step">
       <label class="field"><span>你的名稱</span><input id="mpNameInput" maxlength="12" autocomplete="nickname" enterkeyhint="done" spellcheck="false"></label>
       <button class="go" id="mpNameOk" type="submit">確定</button>
@@ -149,7 +156,8 @@
 
 <section class="panel" id="netMenu" hidden>
   <div class="sheet">
-    <h2>選單</h2>
+    <h2 id="nmTitle">選單</h2>
+    <p id="nmWho" class="msg" hidden></p>
     <button class="go" id="nmResume" type="button">回到對戰</button>
     <div class="toggles">
       <button data-set="sfx" type="button">音效</button>

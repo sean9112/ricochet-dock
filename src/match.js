@@ -1,15 +1,17 @@
 import { World } from './world.js';
 import { newBrain } from './ai.js';
 import { customTank } from './config.js';
+import { LEVELS, CHECK } from './levels.js';
 
 export const MODES = {
   tdm: { time: 300, respawn: 3 },
   rounds: { round: 150, target: 6, lead: 2, settle: 2, gap: 3 },
 };
+export const COOP = { delay: 2.4, clear: 2.8, fail: 4.5 };
 
 export class Match {
   constructor(arena, roster, opt = {}) {
-    this.mode = MODES[opt.mode] ? opt.mode : 'tdm';
+    this.mode = MODES[opt.mode] || opt.mode === 'coop' ? opt.mode : 'tdm';
     this.rules = { delay: 3, ff: false, ...MODES[this.mode], ...opt.rules };
     this.arena = arena;
     this.tank = opt.tank ? customTank(opt.tank) : undefined;
@@ -23,13 +25,14 @@ export class Match {
     this.round = 1;
     this.decided = null;
     this.events = [];
+    this.paused = null;
     this.clock = -this.rules.delay;
     this.newWorld();
   }
 
   newWorld() {
     const roster = this.roster.map((m) => ({ ...m, bot: m.bot || m.away }));
-    this.world = new World(this.arena, { roster, rng: this.rng, friendlyFire: this.rules.ff, tank: this.tank });
+    this.world = new World(this.arena, { roster, rng: this.rng, friendlyFire: this.rules.ff, tank: this.tank, coop: this.mode === 'coop' });
     for (const t of this.world.tanks) if (t.net) t.budget = this.cap(t);
   }
 
@@ -40,11 +43,13 @@ export class Match {
 
   tankOf(id) { return this.world.tanks.find((t) => t.owner === id); }
 
+  get held() { return false; }
+
   control(id, cmd) {
     const t = this.tankOf(id);
-    if (!t || t.ai || this.over) return;
+    if (!t || t.ai || this.over || this.paused) return;
     if (Number.isInteger(cmd.seq) && cmd.seq > t.ack) t.ack = cmd.seq;
-    if (!t.alive) return;
+    if (!t.alive || this.held) return;
     if (Number.isFinite(cmd.x) && Number.isFinite(cmd.y)) { t.input.x = Math.max(-1, Math.min(1, cmd.x)); t.input.y = Math.max(-1, Math.min(1, cmd.y)); }
     if (Number.isFinite(cmd.aim)) t.turret = cmd.aim;
     if (this.clock < 0) return;
@@ -56,9 +61,9 @@ export class Match {
 
   report(id, r) {
     const t = this.tankOf(id), w = this.world;
-    if (!t || this.over || t.ai) return;
+    if (!t || this.over || t.ai || this.paused) return;
     if (Number.isInteger(r.s) && r.s > t.ack) t.ack = r.s;
-    if (!t.alive || r.e !== t.epoch) return;
+    if (!t.alive || r.e !== t.epoch || this.held) return;
     if (Number.isFinite(r.r)) t.turret = r.r;
     if (this.clock < 0) return;
     if (Number.isFinite(r.x) && Number.isFinite(r.y)) this.move(t, r);
@@ -119,6 +124,10 @@ export class Match {
     }
     w.step(dt);
     for (const ev of w.events.slice(from)) if (ev.e === 'kill') this.credit(ev.tank, ev.by);
+    this.stepMode();
+  }
+
+  stepMode() {
     if (this.mode === 'rounds') this.stepRounds();
     else this.stepTdm();
   }
@@ -165,5 +174,43 @@ export class Match {
     this.over = true;
     this.winner = winner;
     this.events.push({ e: 'over', winner, score: [...this.score] });
+  }
+}
+
+export class Campaign extends Match {
+  constructor(roster, opt = {}) {
+    const start = LEVELS[opt.start] ? opt.start : 0;
+    super(LEVELS[start], roster, { ...opt, mode: 'coop', tank: undefined, rules: { ...COOP, ...opt.rules } });
+    this.level = start;
+  }
+
+  get held() { return !!this.decided; }
+
+  stepMode() {
+    const w = this.world;
+    if (!this.decided) {
+      if (!w.tanks.some((t) => t.alive && t.team === 0)) {
+        const next = CHECK(this.level);
+        this.decided = { at: this.clock + this.rules.fail, next };
+        this.events.push({ e: 'fail', level: this.level, next });
+      } else if (!w.enemies.length) {
+        this.decided = { at: this.clock + this.rules.clear, next: this.level + 1 };
+        for (const b of w.bullets) if (b.alive) w.endBullet(b, 'pop');
+        for (const m of w.mines) if (m.alive) { m.alive = false; m.owner.mines--; }
+        w.mines = [];
+        for (const t of w.tanks) t.input.x = t.input.y = 0;
+        this.events.push({ e: 'clear', level: this.level, time: this.clock });
+      }
+      return;
+    }
+    if (this.clock < this.decided.at) return;
+    const next = this.decided.next;
+    if (next >= LEVELS.length) return this.finish(0);
+    this.decided = null;
+    this.level = next;
+    this.arena = LEVELS[next];
+    this.clock = -this.rules.delay;
+    this.newWorld();
+    this.events.push({ e: 'newLevel', level: next });
   }
 }

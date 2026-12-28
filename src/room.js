@@ -1,8 +1,10 @@
-import { Match, MODES } from './match.js';
+import { Match, MODES, Campaign } from './match.js';
 import { ARENAS, arena } from './arenas.js';
+import { LEVELS, STARTS } from './levels.js';
 import { TANK_OPTIONS, TANK_DEFAULT } from './config.js';
 
 export const SEATS = 5;
+export const PAIR = 2;
 export const BENCH = { cloud: 10, host: 4 };
 const CODE_CHARS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 export const makeCode = (rng = Math.random) => Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(rng() * CODE_CHARS.length)]).join('');
@@ -10,15 +12,26 @@ export const validCode = (s) => typeof s === 'string' && /^[2-9A-HJKMNP-Z]{4}$/.
 
 export class Room {
   constructor(code, opt = {}) {
-    const net = opt.net === 'host' ? 'host' : 'cloud';
-    this.state = {
-      code, net, phase: 'lobby', host: null,
-      mode: 'tdm', arena: ARENAS[0].id, ff: false, tank: { ...TANK_DEFAULT },
-      slots: Array(SEATS * 2).fill(null), bench: Array(BENCH[net]).fill(null),
-    };
+    const net = opt.net === 'host' ? 'host' : 'cloud', coop = opt.kind === 'coop';
+    this.state = coop
+      ? { code, net, kind: 'coop', phase: 'lobby', host: null, start: 0, ff: true, slots: Array(PAIR).fill(null), bench: Array(BENCH[net]).fill(null) }
+      : {
+        code, net, kind: 'versus', phase: 'lobby', host: null,
+        mode: 'tdm', arena: ARENAS[0].id, ff: false, tank: { ...TANK_DEFAULT },
+        slots: Array(SEATS * 2).fill(null), bench: Array(BENCH[net]).fill(null),
+      };
   }
 
-  teamOf(slot) { return slot < SEATS ? 0 : 1; }
+  get coop() { return this.state.kind === 'coop'; }
+
+  teamOf(slot) { return this.coop || slot < SEATS ? 0 : 1; }
+
+  reachOf(id) { const f = this.find(id); return f && Number.isInteger(f.p.reach) ? f.p.reach : 0; }
+
+  fitStart() {
+    const s = this.state;
+    if (this.coop && s.start > this.reachOf(s.host)) s.start = STARTS.filter((n) => n <= this.reachOf(s.host)).pop();
+  }
 
   find(id) {
     const s = this.state;
@@ -36,34 +49,36 @@ export class Room {
       case 'join': {
         if (me) return false;
         const name = String(act.name || '玩家').trim().slice(0, 12) || '玩家';
+        const reach = Number.isInteger(act.reach) ? Math.max(0, Math.min(LEVELS.length - 1, act.reach)) : 0;
         const count = (team) => s.slots.filter((p, i) => p && this.teamOf(i) === team).length;
         const team = count(1) < count(0) ? 1 : 0;
         const seat = lobby ? s.slots.findIndex((p, i) => !p && this.teamOf(i) === team) : -1;
         const any = lobby && seat < 0 ? s.slots.indexOf(null) : seat;
-        if (any >= 0) s.slots[any] = { id, name, ready: false };
+        if (any >= 0) s.slots[any] = { id, name, ready: false, reach };
         else {
           const b = s.bench.indexOf(null);
           if (b < 0) return false;
-          s.bench[b] = { id, name };
+          s.bench[b] = { id, name, reach };
         }
         if (!s.host) s.host = id;
+        this.fitStart();
         return true;
       }
       case 'leave': {
         if (!me) return false;
         me.list[me.i] = null;
-        if (host) s.host = (this.people()[0] || { id: null }).id;
+        if (host) { s.host = (this.people()[0] || { id: null }).id; this.fitStart(); }
         return true;
       }
       case 'seat': {
         if (!me || !lobby || !Number.isInteger(act.slot) || s.slots[act.slot] !== null) return false;
-        s.slots[act.slot] = { id, name: me.p.name, ready: false };
+        s.slots[act.slot] = { id, name: me.p.name, ready: false, reach: me.p.reach };
         me.list[me.i] = null;
         return true;
       }
       case 'bench': {
         if (!me || !lobby || !Number.isInteger(act.slot) || s.bench[act.slot] !== null) return false;
-        s.bench[act.slot] = { id, name: me.p.name };
+        s.bench[act.slot] = { id, name: me.p.name, reach: me.p.reach };
         me.list[me.i] = null;
         return true;
       }
@@ -72,7 +87,7 @@ export class Room {
         me.p.ready = !!act.on;
         return true;
       case 'bot': {
-        if (!host || !lobby || !Number.isInteger(act.slot) || act.slot < 0 || act.slot >= s.slots.length) return false;
+        if (this.coop || !host || !lobby || !Number.isInteger(act.slot) || act.slot < 0 || act.slot >= s.slots.length) return false;
         const cur = s.slots[act.slot];
         if (act.on) {
           if (cur) return false;
@@ -90,14 +105,19 @@ export class Room {
         const to = this.find(act.to);
         if (!host || !to || to.p.bot || act.to === id) return false;
         s.host = act.to;
+        this.fitStart();
         return true;
       }
+      case 'level':
+        if (!this.coop || !host || !lobby || !STARTS.includes(act.level) || act.level > this.reachOf(id)) return false;
+        s.start = act.level;
+        return true;
       case 'mode':
-        if (!host || !lobby || !MODES[act.mode]) return false;
+        if (this.coop || !host || !lobby || !MODES[act.mode]) return false;
         s.mode = act.mode;
         return true;
       case 'arena':
-        if (!host || !lobby || !arena(act.arena)) return false;
+        if (this.coop || !host || !lobby || !arena(act.arena)) return false;
         s.arena = act.arena;
         return true;
       case 'ff':
@@ -105,7 +125,7 @@ export class Room {
         s.ff = !!act.on;
         return true;
       case 'tank': {
-        if (!host || !lobby || !TANK_OPTIONS[act.key] || !TANK_OPTIONS[act.key].includes(act.value)) return false;
+        if (this.coop || !host || !lobby || !TANK_OPTIONS[act.key] || !TANK_OPTIONS[act.key].includes(act.value)) return false;
         const next = { ...s.tank, [act.key]: act.value };
         if (!next.max && !next.mines) return false;
         s.tank = next;
@@ -113,8 +133,7 @@ export class Room {
       }
       case 'start': {
         if (!host || !lobby) return false;
-        const teams = [0, 1].map((k) => s.slots.filter((p, i) => p && this.teamOf(i) === k));
-        if (teams.some((t) => !t.length)) return false;
+        if (this.coop ? s.slots.some((p) => !p || p.bot) : [0, 1].some((k) => !s.slots.some((p, i) => p && this.teamOf(i) === k))) return false;
         if (s.slots.some((p) => p && !p.bot && p.id !== id && !p.ready)) return false;
         s.phase = 'playing';
         return true;
@@ -135,6 +154,7 @@ export class Room {
   createMatch(localId, opt = {}) {
     const s = this.state, roster = [];
     s.slots.forEach((p, i) => { if (p) roster.push({ id: p.id, name: p.name, team: this.teamOf(i), bot: !!p.bot, local: p.id === localId, net: !p.bot && !!opt.net }); });
+    if (this.coop) return new Campaign(roster, { start: s.start, rules: { ff: s.ff }, rng: opt.rng });
     return new Match(arena(s.arena), roster, { mode: s.mode, tank: { ...s.tank }, rules: { ff: s.ff }, rng: opt.rng });
   }
 }

@@ -1,5 +1,5 @@
 import { TYPES, ORDER, STEP, START_LIVES, BONUS_EVERY, SPEED, W, H } from './config.js';
-import { LEVELS, ZONE_OF, ZONE_RANGE } from './levels.js';
+import { LEVELS, ZONE_OF, ZONE_RANGE, CHECK } from './levels.js';
 import { World } from './world.js';
 import { Stage } from './stage.js';
 import { HINT_TEXT } from './bake.js';
@@ -21,11 +21,14 @@ const save = Object.assign({ unlocked: 0, best: {}, run: null, seen: '', sfx: tr
 })());
 if (save.ctrlV !== 2 || !['tri', 'tap', 'twin'].includes(save.ctrl)) { save.ctrl = 'tap'; save.ctrlV = 2; }
 delete save.twin;
-const CHECK = (n) => Math.max(0, Math.floor((n + 1) / 10) * 10 - 1);
 if (save.run && !(save.run.level < LEVELS.length)) save.run = null;
 if (save.run) save.run.level = CHECK(save.run.level);
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 const unlocked = () => (location.hash === '#all' ? TOTAL - 1 : Math.min(save.unlocked, TOTAL - 1));
+if (!save.seenV) { save.seen = [...new Set(save.seen + LEVELS.slice(0, unlocked()).map((l) => l.map.join('').replace(/[^1-9]/g, '')).join(''))].join(''); save.seenV = 1; store(); }
+const unlock = (n) => { if (n > save.unlocked) { save.unlocked = Math.min(TOTAL - 1, n); store(); } };
+const meet = (kinds) => { const met = [...new Set(kinds)].filter((k) => !save.seen.includes(k)); if (met.length) { save.seen += met.join(''); store(); } };
+const hintMode = () => (input.touch ? (save.ctrl === 'tap' ? 'touch' : save.ctrl) : 'mouse');
 
 let mode = 'title', phase = '', timer = 0, world = null, run = null, demo = null, demoWait = 0;
 let slow = 1, slowFor = 0, freeze = 0, lastAim = null, queued = [];
@@ -61,7 +64,7 @@ function layout(keep) {
   body.classList.toggle('side', sideHud(cw, ch));
   const opt = { cw, ch, dpr, keepDecals: keep };
   if (mode === 'net' && multi.world) {
-    view.setWorld(multi.world, { ...opt, zone: multi.zone, number: multi.number, region: region(cw, ch), labels: true });
+    view.setWorld(multi.world, { ...opt, zone: multi.zone, number: multi.number, region: region(cw, ch), labels: true, hints: multi.coop ? hintMode() : null });
     return;
   }
   const w = mode === 'title' || mode === 'lobby' || !world ? demo && demo.world : world;
@@ -70,13 +73,14 @@ function layout(keep) {
     view.setWorld(w, { ...opt, zone: demo.zone, number: demo.n + 1, region: { x: 0, y: 0, w: cw, h: ch } });
     return;
   }
-  view.setWorld(world, { ...opt, zone: ZONE_OF(run.level), number: run.level + 1, region: region(cw, ch), hints: input.touch ? (save.ctrl === 'tap' ? 'touch' : save.ctrl) : 'mouse' });
+  view.setWorld(world, { ...opt, zone: ZONE_OF(run.level), number: run.level + 1, region: region(cw, ch), hints: hintMode() });
 }
 
 function setMode(m) {
   mode = m;
   body.dataset.mode = m;
   $('levels').hidden = true;
+  $('adventure').hidden = true;
   $('codex').hidden = true;
   $('settings').hidden = true;
   $('pause').hidden = m !== 'pause';
@@ -134,8 +138,7 @@ function beginLevel(retry = false) {
   layout();
   hud(true);
   const counts = tally(world.enemies), kinds = Object.keys(counts).sort(byOrder);
-  const met = kinds.filter((k) => !save.seen.includes(k));
-  if (met.length) { save.seen += met.join(''); store(); }
+  meet(kinds);
   const el = $('card');
   el.className = '';
   el.innerHTML = `<p class="no">第 ${n + 1} 關</p><h2>${lv.name}</h2><div class="chips"></div>`
@@ -195,8 +198,8 @@ function levelClear() {
   if (bonus) run.lives++;
   const t = run.time, best = save.best[n];
   if (!best || t < best) save.best[n] = Math.round(t * 10) / 10;
-  save.unlocked = Math.max(save.unlocked, Math.min(TOTAL - 1, n + 1));
   store();
+  unlock(n + 1);
   const acc = run.shots ? Math.round((run.hits / run.shots) * 100) : 0;
   showCard(`<p class="no">第 ${n + 1} 關</p><h2>清空泊位</h2><div class="chips"><span>⏱ ${t.toFixed(1)} 秒</span><span>命中率 ${acc}%</span></div>${bonus ? '<p class="new">獲得一台備用戰車</p>' : ''}`, 'big');
   audio.stopSong(0.5);
@@ -422,7 +425,7 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.code === 'KeyP' || e.code === 'Escape') {
     if (e.code === 'KeyP' && e.target && e.target.tagName === 'INPUT') return;
-    const open = ['levels', 'codex', 'settings', 'mpName'].find((id) => !$(id).hidden);
+    const open = ['levels', 'codex', 'settings', 'mpName', 'adventure'].find((id) => !$(id).hidden);
     if (open) { $(open).hidden = true; audio.play('back'); }
     else if (mode === 'net') multi.menu();
     else pause();
@@ -537,7 +540,9 @@ for (const b of document.querySelectorAll('[data-set]')) b.addEventListener('cli
   save[k] = !save[k]; store(); syncToggles();
 });
 on('btnSettings', () => { $('settings').hidden = false; });
-on('btnMulti', () => multi.open());
+on('btnAdventure', () => { $('adventure').hidden = false; $('btnStart').focus(); });
+on('btnVersus', () => multi.open('', 'versus'));
+on('btnCoop', () => { $('adventure').hidden = true; multi.open('', 'coop'); });
 on('ctrlTip', () => { $('settings').hidden = false; });
 on('btnStart', () => { const r = save.run; if (r) startRun(r.level, r.lives); else startRun(0); });
 on('btnLevels', () => {
@@ -547,6 +552,7 @@ on('btnLevels', () => {
     const i = a + j, seen = i <= max, open = seen && (CHECK(i) === i || location.hash === '#all'), best = save.best[i];
     return `<button type="button" data-n="${i}" class="${[i === cur ? 'now' : '', CHECK(i) === i ? 'cp' : '', seen && !open ? 'past' : ''].join(' ').trim()}" ${open ? '' : 'disabled'}><b>${i + 1}</b>${seen ? l.name : '未解鎖'}<small>${best ? `最佳 ${best} 秒` : seen ? '尚未通過' : '　'}</small></button>`;
   }).join('')}</div>`; }).join('');
+  $('adventure').hidden = true;
   $('levels').hidden = false;
   const now = $('levelGrid').querySelector('.now') || $('levelGrid').querySelector('button:not(:disabled)');
   if (now) { now.scrollIntoView({ block: 'center' }); now.focus(); }
@@ -559,7 +565,7 @@ const MOVE = { [SPEED.fixed]: '固定', [SPEED.slow]: '緩慢', [SPEED.fast]: '�
 const pips = (n, of) => `<span class="pips">${Array.from({ length: of }, (_, i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('')}</span>`;
 on('btnCodex', () => {
   const list = $('codexList'), all = location.hash === '#all';
-  const known = (k) => k === 'player' || all || save.seen.includes(k) || LEVELS.slice(0, unlocked()).some((l) => l.map.join('').includes(k));
+  const known = (k) => k === 'player' || all || save.seen.includes(k);
   list.replaceChildren();
   for (const k of ['player', ...ORDER]) {
     const t = TYPES[k], wp = t.gun, li = document.createElement('li'), d = document.createElement('div');
@@ -577,12 +583,13 @@ on('btnCodex', () => {
   $('codex').hidden = false;
 });
 for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => { audio.play('back'); b.closest('.panel').hidden = true; });
-for (const p of [$('levels'), $('codex'), $('settings'), $('mpName')]) p.addEventListener('click', (e) => { if (e.target === p) p.hidden = true; });
+for (const p of [$('levels'), $('codex'), $('settings'), $('mpName'), $('adventure')]) p.addEventListener('click', (e) => { if (e.target === p) p.hidden = true; });
 
 const multi = createMulti({
   $, audio, save, W, SONG,
   get view() { return view; }, get input() { return input; }, get mode() { return mode; },
-  setMode, layout, showCard, hideCard, goTitle, goLobby, aimPoint, on,
+  setMode, layout, showCard, hideCard, goTitle, goLobby, aimPoint, on, chip, tally, byOrder, setLayers, unlock, meet,
+  reach: () => unlocked(),
 });
 
 audio.muted = save.muted;

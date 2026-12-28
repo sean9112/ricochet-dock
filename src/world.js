@@ -34,6 +34,7 @@ export class World {
         else if (ch === '~') this.grid[i] = WATER;
         else if (ch === '_') this.grid[i] = VOID;
         else if (ch === 'x') { this.grid[i] = CRATE; this.crates.add(i); }
+        else if (opt.roster && (ch === 'P' || ch === 'Q')) this.spawns[0][ch === 'P' ? 0 : 1] = { x: (c + 0.5) * CELL, y: (r + 0.5) * CELL };
         else if (ch === 'P') this.player = this.addTank('player', c, r, 0, !!opt.demo);
         else if (ch === 'a' || ch === 'b') this.spawns[ch === 'a' ? 0 : 1].push({ x: (c + 0.5) * CELL, y: (r + 0.5) * CELL });
         else if (ch >= '1' && ch <= '9') {
@@ -54,7 +55,7 @@ export class World {
     for (const t of this.tanks) {
       const o = this.targetOf(t);
       if (o) t.hull = t.turret = Math.atan2(o.y - t.y, o.x - t.x);
-      if (t.team === 0 && !opt.roster) t.hull = t.turret = 0;
+      if (t.team === 0 && (!opt.roster || opt.coop)) t.hull = t.turret = 0;
     }
     this.rebuild();
   }
