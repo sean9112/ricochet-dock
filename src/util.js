@@ -4,6 +4,11 @@ export const turnTo = (from, to, max) => {
   const d = wrap(to - from);
   return Math.abs(d) <= max ? to : from + Math.sign(d) * max;
 };
+export function impulse(ctx, sec, decay, rnd = Math.random) {
+  const len = Math.floor(ctx.sampleRate * sec), ir = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (rnd() * 2 - 1) * (1 - i / len) ** decay; }
+  return ir;
+}
 export function seeded(s) {
   s = (s * 2654435761) | 0;
   return () => {

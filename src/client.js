@@ -1,6 +1,6 @@
 import { World, FLOOR } from './world.js';
 import { arena } from './arenas.js';
-import { customTank, STEP, BLAST_R, MINE_HIT, CELL, COLS } from './config.js';
+import { customTank, STEP, BLAST_R, MINE_HIT } from './config.js';
 import { PROTO } from './server.js';
 import { turnTo } from './util.js';
 
@@ -295,7 +295,7 @@ export class Client {
       this.blasted.add(m.id);
       if (this.blasted.size > 200) this.blasted = new Set([...this.blasted].slice(-100));
       w.events.push({ e: 'blast', x: m.x, y: m.y, r: BLAST_R, id: m.id });
-      for (const i of [...w.crates]) if (Math.hypot(((i % COLS) + 0.5) * CELL - m.x, (Math.floor(i / COLS) + 0.5) * CELL - m.y) < BLAST_R + 14) w.breakCrate(i);
+      w.blastCrates(m.x, m.y, BLAST_R);
       for (const b of w.bullets) if (b.alive && !b.ghost && Math.hypot(b.x - m.x, b.y - m.y) < BLAST_R) b.ghost = this.now() + Math.max(0.3, this.rtt * 2 + 0.15);
     }
     if (gone) w.mines = w.mines.filter((m) => m.alive);

@@ -43,7 +43,7 @@ export function soft(g, color, blur, paint) {
   g.restore();
 }
 
-const S = 56, HALF = S / 2;
+const S = 56;
 
 function treads(g, len, off, wid, phase, dark = '#2a2c36') {
   for (const s of [-1, 1]) {

@@ -28,7 +28,7 @@ const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } c
 const unlocked = () => (location.hash === '#all' ? TOTAL - 1 : Math.min(save.unlocked, TOTAL - 1));
 
 let mode = 'title', phase = '', timer = 0, world = null, run = null, demo = null, demoWait = 0;
-let slow = 1, slowFor = 0, freeze = 0, clock = 0, lastAim = null, queued = [];
+let slow = 1, slowFor = 0, freeze = 0, lastAim = null, queued = [];
 
 const size = () => ({ cw: Math.max(1, host.clientWidth), ch: Math.max(1, host.clientHeight) });
 const insets = () => {
@@ -97,14 +97,8 @@ function newDemo() {
 
 function goTitle() {
   setMode('title');
-  world = null; run = null;
-  hideCard();
   $('btnStart').textContent = save.run ? `繼續第 ${save.run.level + 1} 關` : '開始遊戲';
-  newDemo();
-  layout();
-  audio.song('title');
-  audio.intensity(1);
-  setLayers([]);
+  goLobby();
 }
 
 function goLobby() {
@@ -139,9 +133,7 @@ function beginLevel(retry = false) {
   setMode('play');
   layout();
   hud(true);
-  const counts = {};
-  for (const t of world.enemies) counts[t.kind] = (counts[t.kind] || 0) + 1;
-  const kinds = Object.keys(counts).sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
+  const counts = tally(world.enemies), kinds = Object.keys(counts).sort(byOrder);
   const met = kinds.filter((k) => !save.seen.includes(k));
   if (met.length) { save.seen += met.join(''); store(); }
   const el = $('card');
@@ -171,8 +163,12 @@ function showCard(html, cls = '') {
   el.hidden = false;
 }
 
+function goCount() {
+  const c = document.querySelector('#card .count');
+  if (c && !c.dataset.go) { c.dataset.go = '1'; c.textContent = '開火！'; }
+}
 $('card').addEventListener('click', () => {
-  if (mode === 'play' && phase === 'intro' && timer > 0.6) { timer = 0.6; const c = document.querySelector('#card .count'); if (c) { c.dataset.go = '1'; c.textContent = '開火！'; } }
+  if (mode === 'play' && phase === 'intro' && timer > 0.6) { timer = 0.6; goCount(); }
 });
 let layerKey = null;
 function setLayers(kinds) {
@@ -252,12 +248,12 @@ function chip(kind, n, size) {
   return s;
 }
 
+const tally = (tanks) => { const n = {}; for (const t of tanks) n[t.kind] = (n[t.kind] || 0) + 1; return n; };
+const byOrder = (a, b) => ORDER.indexOf(a) - ORDER.indexOf(b);
 let hudKey = '';
 function hud(force) {
   if (!run || !world) return;
-  const left = {};
-  let sum = 0;
-  for (const t of world.enemies) { left[t.kind] = (left[t.kind] || 0) + 1; sum++; }
+  const left = tally(world.enemies), sum = world.enemies.length;
   const key = [run.level, run.lives, JSON.stringify(left), innerWidth, body.className].join();
   if (key === hudKey && !force) return;
   hudKey = key;
@@ -269,7 +265,7 @@ function hud(force) {
   const total = document.createElement('span');
   total.className = 'sum';
   total.textContent = `敵 ×${sum}`;
-  $('foes').replaceChildren(...Object.keys(left).sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).map((k) => chip(k, left[k], 30)), total);
+  $('foes').replaceChildren(...Object.keys(left).sort(byOrder).map((k) => chip(k, left[k], 30)), total);
   $('foes').hidden = !sum;
 }
 
@@ -319,21 +315,13 @@ function events(w, quiet) {
   w.events.length = 0;
 }
 
+const ahead = (p, a) => ({ x: p.x + Math.cos(a) * 160, y: p.y + Math.sin(a) * 160, pad: true });
 function aimPoint(p) {
-  if (input.pad.active && Math.hypot(input.pad.ax, input.pad.ay) > 0.3) {
-    const a = Math.atan2(input.pad.ay, input.pad.ax);
-    return { x: p.x + Math.cos(a) * 160, y: p.y + Math.sin(a) * 160, pad: true };
-  }
-  const st = input.aimStick;
-  if (st) {
-    const a = Math.atan2(st.y, st.x);
-    return { x: p.x + Math.cos(a) * 160, y: p.y + Math.sin(a) * 160, pad: true };
-  }
-  if (input.touch && (input.ctrl === 'tri' || input.ctrl === 'twin')) return { x: p.x + Math.cos(p.turret) * 160, y: p.y + Math.sin(p.turret) * 160, pad: true };
-  if (input.touch) {
-    const t = input.aimTouch;
-    return t ? view.toWorld(t.x, t.y) : null;
-  }
+  const pad = input.pad, st = input.aimStick;
+  if (pad.active && Math.hypot(pad.ax, pad.ay) > 0.3) return ahead(p, Math.atan2(pad.ay, pad.ax));
+  if (st) return ahead(p, Math.atan2(st.y, st.x));
+  if (input.touch && input.ctrl !== 'tap') return ahead(p, p.turret);
+  if (input.touch) return input.aimTouch ? view.toWorld(input.aimTouch.x, input.aimTouch.y) : null;
   return input.mouse.seen ? view.toWorld(input.mouse.x, input.mouse.y) : null;
 }
 
@@ -394,7 +382,6 @@ function demoTick(dt) {
 
 let acc = 0;
 function frame(real) {
-  clock += real;
   input.update();
   if (multi.active) multi.frame(real);
   if (mode === 'net') { audio.burn(burners(multi.world)); return; }
@@ -423,10 +410,7 @@ function frame(real) {
     view.draw(still ? 0 : (mode === 'play' ? dt : real), aim, still ? 0 : mode === 'play' ? dt / (real || 1) : 1);
   }
   audio.burn(mode === 'play' ? burners(world) : []);
-  if (mode === 'play' && phase === 'intro') {
-    const c = document.querySelector('#card .count');
-    if (c && timer < 1.2 && !c.dataset.go) { c.dataset.go = '1'; c.textContent = '開火！'; }
-  }
+  if (mode === 'play' && phase === 'intro' && timer < 1.2) goCount();
 }
 
 function pause() { if (mode === 'play') setMode('pause'); else if (mode === 'pause') setMode('play'); }
@@ -442,10 +426,11 @@ addEventListener('keydown', (e) => {
     if (open) { $(open).hidden = true; audio.play('back'); }
     else if (mode === 'net') multi.menu();
     else pause();
-  } else if (e.target && e.target.tagName === 'INPUT') {
-  } else if (e.code === 'KeyM') toggleMute();
-  else if (e.code === 'KeyF' && canFull) toggleFull();
-  else if (e.code === 'KeyR' && mode === 'pause') restart();
+  } else if (!(e.target && e.target.tagName === 'INPUT')) {
+    if (e.code === 'KeyM') toggleMute();
+    else if (e.code === 'KeyF' && canFull) toggleFull();
+    else if (e.code === 'KeyR' && mode === 'pause') restart();
+  }
 });
 addEventListener('pointerdown', () => audio.unlock(), true);
 addEventListener('blur', () => { if (mode === 'play' && !fullBusy) setMode('pause'); });
@@ -597,7 +582,7 @@ for (const p of [$('levels'), $('codex'), $('settings'), $('mpName')]) p.addEven
 const multi = createMulti({
   $, audio, save, W, SONG,
   get view() { return view; }, get input() { return input; }, get mode() { return mode; },
-  setMode, layout, showCard, hideCard, goTitle, goLobby, aimPoint,
+  setMode, layout, showCard, hideCard, goTitle, goLobby, aimPoint, on,
 });
 
 audio.muted = save.muted;

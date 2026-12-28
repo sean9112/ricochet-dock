@@ -9,7 +9,7 @@ const LAST = { tread: [7, 4], scorch: [12, 6], dot: [12, 6] };
 const TINT = [0x47e0ff, 0xff3b3b, 0x4dff8f], LIGHT = [0x9fe8ff, 0xff8a6a, 0xa8ffc4], LABEL = ['#bfefff', '#ffc2c2', '#c6ffd8'];
 const MID_Y = (H + MB - MT) / 2;
 
-export const fit = (region) => Math.min(region.w / (W + MX * 2), region.h / (H + MT + MB));
+const fit = (region) => Math.min(region.w / (W + MX * 2), region.h / (H + MT + MB));
 
 class Pool {
   constructor(scene, key, blend, depth) { Object.assign(this, { scene, key, blend, depth, items: [], n: 0 }); }

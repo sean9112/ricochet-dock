@@ -1,7 +1,7 @@
 import { makeCode } from './room.js';
 
 export const TRANSPORTS = {
-  host: { name: '房主當伺服器', ready: true },
+  host: { name: '房主當伺服器', ready: true, open: hostRoom, join: joinRoom },
   cloud: { name: '雲端伺服器', ready: false },
 };
 
@@ -36,7 +36,7 @@ function openPeer(id) {
   });
 }
 
-export async function hostRoom(onLocal) {
+async function hostRoom(onLocal) {
   if (typeof Peer === 'undefined') throw { type: 'network' };
   let peer = null, code = '';
   for (let i = 0; i < 6 && !peer; i++) {
@@ -99,7 +99,7 @@ export async function hostRoom(onLocal) {
   };
 }
 
-export async function joinRoom(code, { onMessage, onClose }) {
+async function joinRoom(code, { onMessage, onClose }) {
   if (typeof Peer === 'undefined') throw { type: 'network' };
   const peer = await openPeer();
   return new Promise((resolve, reject) => {

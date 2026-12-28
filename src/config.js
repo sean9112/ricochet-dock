@@ -10,7 +10,7 @@ export const BONUS_EVERY = 5;
 export const BLAST_R = 110, MINE_HIT = 18;
 export const MUZZLE = 22;
 
-export const WEAPONS = {
+const WEAPONS = {
   shell: { speed: 245, bounces: 1, r: 4, look: 'shell' },
   rocket: { speed: 450, bounces: 0, r: 4.5, look: 'rocket' },
   lance: { speed: 450, bounces: 2, r: 4.5, look: 'rocket' },

@@ -96,6 +96,12 @@ export class World {
   open(c, r) { return this.tile(c, r) === FLOOR; }
   cellOf(x, y) { return Math.floor(y / CELL) * COLS + Math.floor(x / CELL); }
 
+  center(i) { return { x: ((i % COLS) + 0.5) * CELL, y: (Math.floor(i / COLS) + 0.5) * CELL }; }
+
+  blastCrates(x, y, R) {
+    for (const i of [...this.crates]) { const c = this.center(i); if (Math.hypot(c.x - x, c.y - y) < R + 14) this.breakCrate(i); }
+  }
+
   rebuild() {
     const used = new Uint8Array(this.grid.length), g = this.grid;
     this.solids = [];
@@ -354,7 +360,7 @@ export class World {
     if (!this.crates.delete(i)) return;
     this.grid[i] = FLOOR;
     this.rebuild();
-    this.events.push({ e: 'crateBreak', x: ((i % COLS) + 0.5) * CELL, y: (Math.floor(i / COLS) + 0.5) * CELL, i });
+    this.events.push({ e: 'crateBreak', ...this.center(i), i });
   }
 
   kill(t, by) {
@@ -387,10 +393,7 @@ export class World {
       if (t.alive && !(t.shield > 0) && Math.hypot(t.x - x, t.y - y) < R + t.r * 0.4) this.kill(t, owner);
     }
     for (const b of this.bullets) if (b.alive && Math.hypot(b.x - x, b.y - y) < R) this.endBullet(b, 'pop');
-    for (const i of [...this.crates]) {
-      const cx = ((i % COLS) + 0.5) * CELL, cy = (Math.floor(i / COLS) + 0.5) * CELL;
-      if (Math.hypot(cx - x, cy - y) < R + 14) this.breakCrate(i);
-    }
+    this.blastCrates(x, y, R);
     for (const m of this.mines) {
       if (!m.alive || Math.hypot(m.x - x, m.y - y) >= R || (m.fuse >= 0 && m.fuse <= 0.12)) continue;
       m.fuse = 0.12;

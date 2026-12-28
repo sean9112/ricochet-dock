@@ -1,4 +1,5 @@
 import { createMusic } from './music.js';
+import { impulse } from './util.js';
 
 let ctx = null, master, sfx, musicBus, verb, noise, crush, music = null;
 let sfxOn = true, musicOn = true, muted = false, pendingSong = null, pendingLayers = [], live = false;
@@ -16,9 +17,7 @@ function build() {
   sfx = ctx.createGain(); sfx.gain.value = sfxOn ? 0.85 : 0; sfx.connect(master);
   musicBus = ctx.createGain(); musicBus.gain.value = musicOn ? 0.42 : 0; musicBus.connect(master);
   verb = ctx.createConvolver();
-  const len = Math.floor(ctx.sampleRate * 1.6), ir = ctx.createBuffer(2, len, ctx.sampleRate);
-  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (R() * 2 - 1) * (1 - i / len) ** 2.6; }
-  verb.buffer = ir;
+  verb.buffer = impulse(ctx, 1.6, 2.6, R);
   const wet = ctx.createGain(); wet.gain.value = 0.28; verb.connect(wet); wet.connect(sfx);
   noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
   const nd = noise.getChannelData(0);

@@ -1,3 +1,4 @@
+import { impulse } from './util.js';
 const SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const midi = (n) => { const m = /^([A-G])(#|b)?(\d)$/.exec(n); return SEMI[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + (Number(m[3]) + 1) * 12; };
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);
@@ -60,9 +61,8 @@ export function createMusic(ctx, bus) {
   const level = ctx.createGain();
   level.gain.value = 0;
   level.connect(bus);
-  const verb = ctx.createConvolver(), len = Math.floor(ctx.sampleRate * 2.4), ir = ctx.createBuffer(2, len, ctx.sampleRate);
-  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3.2; }
-  verb.buffer = ir;
+  const verb = ctx.createConvolver();
+  verb.buffer = impulse(ctx, 2.4, 3.2);
   const wet = ctx.createGain(); wet.gain.value = 0.34; verb.connect(wet); wet.connect(level);
   const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), nd = noise.getChannelData(0);
   for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;

@@ -1,5 +1,5 @@
 import { Client } from './client.js';
-import { hostRoom, joinRoom } from './net.js';
+import { TRANSPORTS } from './net.js';
 import { ARENAS, arena } from './arenas.js';
 import { SEATS, validCode } from './room.js';
 import { MODES } from './match.js';
@@ -29,6 +29,7 @@ const RULES = [
   ['mines', '地雷', TANK_OPTIONS.mines.map((v) => [v, String(v)]), true],
 ];
 const TEAM_NAME = ['A 隊', 'B 隊'];
+const NET = TRANSPORTS.host;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const pan = (x, W) => Math.max(-0.8, Math.min(0.8, (x / W - 0.5) * 1.6)) || 0;
@@ -105,7 +106,7 @@ export function createMulti(ctx) {
       await loadPeer();
       let pending = [];
       makeClient((m) => (hosting ? hosting.send(m) : pending.push(m)));
-      hosting = await hostRoom((m) => client && client.receive(m));
+      hosting = await NET.open((m) => client && client.receive(m));
       for (const m of pending) hosting.send(m);
       code = hosting.code;
       client.hello();
@@ -134,7 +135,7 @@ export function createMulti(ctx) {
   async function connect() {
     const my = token;
     let l = null;
-    l = await joinRoom(code, {
+    l = await NET.join(code, {
       onMessage: (m) => { if (l && link === l && client) client.receive(m); },
       onClose: (why) => { if (l && link === l) lost(why); },
     });
@@ -381,7 +382,7 @@ export function createMulti(ctx) {
     audio.song(ctx.SONG[zone]);
     audio.intensity(1);
     const t = client.match.tank, kinds = ['1'];
-    if (t.speed === 'fast') kinds.push('7'); else kinds.push('2');
+    kinds.push(t.speed === 'slow' ? '2' : '7');
     if (t.weapon === 'rocket') kinds.push('3');
     if (t.max >= 4) kinds.push('5');
     if (t.mines >= 3) kinds.push('4');
@@ -537,13 +538,14 @@ export function createMulti(ctx) {
   $('mpNameForm').addEventListener('submit', nameOk);
   $('mpJoinForm').addEventListener('submit', join);
   $('mpCode').addEventListener('input', () => { const v = $('mpCode').value.toUpperCase().replace(/[^0-9A-Z]/g, ''); if (v !== $('mpCode').value) $('mpCode').value = v; });
-  $('mpCreate').addEventListener('click', () => { audio.unlock(); audio.play('click'); create(); });
-  $('mpRename').addEventListener('click', () => { audio.play('click'); $('mpNameForm').hidden = false; $('mpPick').hidden = true; $('mpNameInput').focus(); });
-  $('nmResume').addEventListener('click', () => { audio.play('click'); $('netMenu').hidden = true; });
-  $('nmEnd').addEventListener('click', () => { audio.play('click'); $('netMenu').hidden = true; if (client) client.act({ type: 'end' }); });
-  $('nmLeave').addEventListener('click', () => { audio.play('back'); quit(); });
-  $('nrBack').addEventListener('click', () => { audio.play('click'); if (client && client.room && client.room.phase === 'lobby') toLobby(); });
-  $('nrLeave').addEventListener('click', () => { audio.play('back'); quit(); });
+  const on = ctx.on;
+  on('mpCreate', () => create());
+  on('mpRename', () => { $('mpNameForm').hidden = false; $('mpPick').hidden = true; $('mpNameInput').focus(); });
+  on('nmResume', () => { $('netMenu').hidden = true; });
+  on('nmEnd', () => { $('netMenu').hidden = true; if (client) client.act({ type: 'end' }); });
+  on('nmLeave', () => quit(), 'back');
+  on('nrBack', () => { if (client && client.room && client.room.phase === 'lobby') toLobby(); });
+  on('nrLeave', () => quit(), 'back');
   addEventListener('pagehide', () => {
     if (!client) return;
     if (hosting) return quit();

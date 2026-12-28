@@ -5,7 +5,7 @@ export const PROTO = 1;
 const SNAP = 1 / 20, ROOM_EVERY = 2, AFTER = 6, SILENT = 10;
 const r1 = (v) => Math.round(v * 10) / 10, r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000;
 
-export const bulletCode = (b, at) => ['f', b.id, b.owner.id, b.x, b.y, b.dx, b.dy, b.speed, b.r, b.bounces, b.look, b.seq || 0, r3(at), b.bounced ? 1 : 0];
+const bulletCode = (b, at) => ['f', b.id, b.owner.id, b.x, b.y, b.dx, b.dy, b.speed, b.r, b.bounces, b.look, b.seq || 0, r3(at), b.bounced ? 1 : 0];
 
 function crosses(w, b, i) {
   const pad = b.r + 2, x0 = (i % COLS) * CELL - pad, y0 = Math.floor(i / COLS) * CELL - pad, x1 = x0 + CELL + pad * 2, y1 = y0 + CELL + pad * 2;

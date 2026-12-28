@@ -1,4 +1,4 @@
-import { CELL, COLS, BLAST_R, MINE_HIT, MUZZLE } from './config.js';
+import { CELL, BLAST_R, MINE_HIT, MUZZLE } from './config.js';
 import { wrap, turnTo } from './util.js';
 
 const TAU = Math.PI * 2, N = 360;
@@ -188,7 +188,7 @@ function lay(w, t, tgt, dt) {
   if (w.tanks.some((o) => o.alive && o !== t && o.team === t.team && Math.hypot(o.x - t.x, o.y - t.y) < BLAST_R + 40)) return;
   const cx = Math.floor(t.x / CELL), cy = Math.floor(t.y / CELL);
   const walls = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([x, y]) => !w.open(cx + x, cy + y)).length;
-  const crate = [...w.crates].some((i) => Math.hypot(((i % COLS) + 0.5) * CELL - t.x, (Math.floor(i / COLS) + 0.5) * CELL - t.y) < BLAST_R);
+  const crate = [...w.crates].some((i) => { const c = w.center(i); return Math.hypot(c.x - t.x, c.y - t.y) < BLAST_R; });
   let want = ty.layer ? 0.4 : 0.04;
   if (walls >= 2) want += 0.35;
   if (crate) want += ty.layer ? 0.5 : 0.2;
@@ -231,7 +231,7 @@ function route(w, t, tgt) {
   let best = -1, bs = -Infinity;
   for (let k = 0; k < 16; k++) {
     const i = near[Math.floor(w.rng() * near.length)];
-    const x = ((i % COLS) + 0.5) * CELL, y = (Math.floor(i / COLS) + 0.5) * CELL;
+    const { x, y } = w.center(i);
     const e = Math.hypot(tgt.x - x, tgt.y - y), d = pf[i] >= 0 ? pf[i] : e / CELL;
     let s = -Math.abs(d - ty.keep) + w.rng() * ty.wander;
     if (w.sees(x, y, tgt.x, tgt.y, 4)) s += ty.los;
@@ -241,6 +241,6 @@ function route(w, t, tgt) {
     if (s > bs) { bs = s; best = i; }
   }
   for (let i = best; i >= 0 && f.from[i] >= 0; i = f.from[i]) {
-    b.path.unshift({ x: ((i % COLS) + 0.5) * CELL, y: (Math.floor(i / COLS) + 0.5) * CELL });
+    b.path.unshift(w.center(i));
   }
 }
