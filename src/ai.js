@@ -1,4 +1,4 @@
-import { CELL, COLS, BLAST_R, MUZZLE } from './config.js';
+import { CELL, COLS, BLAST_R, MINE_HIT, MUZZLE } from './config.js';
 import { wrap, turnTo } from './util.js';
 
 const TAU = Math.PI * 2, N = 360;
@@ -137,7 +137,7 @@ function judge(w, t, ang, tgt, wp, lead, slack = 0) {
     }
     for (const m of w.mines) {
       const q = Math.max(0, Math.min(s.d, (m.x - s.x) * s.dx + (m.y - s.y) * s.dy));
-      if (Math.hypot(s.x + s.dx * q - m.x, s.y + s.dy * q - m.y) > wp.r + 12) continue;
+      if (Math.hypot(s.x + s.dx * q - m.x, s.y + s.dy * q - m.y) > wp.r + MINE_HIT + 3) continue;
       if (w.tanks.some((o) => o.alive && o.team === t.team && Math.hypot(o.x - m.x, o.y - m.y) < BLAST_R + 16)) return 0;
     }
   }

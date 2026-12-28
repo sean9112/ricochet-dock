@@ -1,4 +1,4 @@
-import { CELL, COLS, ROWS, W, H, TYPES, BLAST_R, MUZZLE } from './config.js';
+import { CELL, COLS, ROWS, W, H, TYPES, BLAST_R, MINE_HIT, MUZZLE } from './config.js';
 import { updateAI, newBrain } from './ai.js';
 import { wrap, turnTo } from './util.js';
 
@@ -319,7 +319,7 @@ export class World {
     for (const b of bs) {
       if (!b.alive || this.mirror) continue;
       for (const m of this.mines) {
-        if (m.alive && Math.hypot(m.x - b.x, m.y - b.y) < b.r + 9) { this.endBullet(b); this.detonate(m); break; }
+        if (m.alive && Math.hypot(m.x - b.x, m.y - b.y) < b.r + MINE_HIT) { this.endBullet(b); this.detonate(m); break; }
       }
     }
     if (bs.some((b) => !b.alive)) this.bullets = bs.filter((b) => b.alive);

@@ -7,7 +7,7 @@ const TANK_R = 14;
 export const STEP = 1 / 120;
 export const START_LIVES = 3;
 export const BONUS_EVERY = 5;
-export const BLAST_R = 110;
+export const BLAST_R = 110, MINE_HIT = 18;
 export const MUZZLE = 22;
 
 export const WEAPONS = {

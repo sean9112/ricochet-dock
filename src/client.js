@@ -1,6 +1,6 @@
 import { World, FLOOR } from './world.js';
 import { arena } from './arenas.js';
-import { customTank, STEP, BLAST_R, CELL, COLS } from './config.js';
+import { customTank, STEP, BLAST_R, MINE_HIT, CELL, COLS } from './config.js';
 import { PROTO } from './server.js';
 import { turnTo } from './util.js';
 
@@ -268,7 +268,7 @@ export class Client {
         if (!t.alive || (t === b.owner && !b.bounced) || (!w.friendlyFire && t.side === b.owner.side)) continue;
         if (Math.hypot(t.x - b.x, t.y - b.y) < t.r + b.r - 1) { b.ghost = now + hold; break; }
       }
-      if (!b.ghost) for (const m of w.mines) if (m.alive && Math.hypot(m.x - b.x, m.y - b.y) < b.r + 9) { b.ghost = now + hold; break; }
+      if (!b.ghost) for (const m of w.mines) if (m.alive && Math.hypot(m.x - b.x, m.y - b.y) < b.r + MINE_HIT) { b.ghost = now + hold; break; }
     }
     const bs = w.bullets;
     for (let i = 0; i < bs.length; i++) {
