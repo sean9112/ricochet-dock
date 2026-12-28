@@ -22,11 +22,11 @@ const RULES = [
   ['arena', '地圖', ARENAS.map((a) => [a.id, a.name])],
   ['mode', '模式', [['tdm', '團隊死鬥'], ['rounds', '回合淘汰']]],
   ['ff', '友傷', [[false, '關'], [true, '開']]],
-  ['speed', '移動', [['slow', '緩慢'], ['fast', '快速']]],
+  ['speed', '移動', [['slow', '緩慢'], ['fast', '快速'], ['turbo', '超快']]],
   ['weapon', '彈速', [['shell', '砲彈'], ['rocket', '火箭']]],
-  ['max', '彈數', TANK_OPTIONS.max.map((v) => [v, String(v)])],
-  ['bounces', '反彈', TANK_OPTIONS.bounces.map((v) => [v, String(v)])],
-  ['mines', '地雷', TANK_OPTIONS.mines.map((v) => [v, String(v)])],
+  ['max', '彈數', TANK_OPTIONS.max.map((v) => [v, String(v)]), true],
+  ['bounces', '反彈', TANK_OPTIONS.bounces.map((v) => [v, String(v)]), true],
+  ['mines', '地雷', TANK_OPTIONS.mines.map((v) => [v, String(v)]), true],
 ];
 const TEAM_NAME = ['A 隊', 'B 隊'];
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -55,7 +55,7 @@ export function createMulti(ctx) {
   const { $, audio, W } = ctx;
   let client = null, link = null, hosting = null, code = '', stage = 'off', lastWorld = null;
   let queued = [], lobbyKey = '', dead = null, overAt = 0, cardKey = '', retry = 0, leaving = false, lock = null;
-  let token = 0, retryTimer = 0, hiddenAt = 0, parked = false;
+  let token = 0, retryTimer = 0, hiddenAt = 0, parked = false, shownRules = '';
   const now = () => performance.now() / 1000;
 
   const msg = (text) => { $('mpMsg').textContent = text || ''; };
@@ -241,10 +241,12 @@ export function createMulti(ctx) {
       return `<li class="seat${you ? ' me' : ''}${p ? '' : ' empty'}"><button class="sit" data-bench="${i}" type="button" ${p || !lobby ? 'disabled' : ''}>${p ? `<b>${esc(p.name)}</b>${you ? '<i>你</i>' : ''}${p.id === r.host ? '<em class="crown">房主</em>' : ''}` : '<span>空位</span>'}</button>${extra}</li>`;
     }).join('');
     const value = (k) => (k === 'arena' ? r.arena : k === 'mode' ? r.mode : k === 'ff' ? r.ff : r.tank[k]);
-    $('lbRules').innerHTML = RULES.map(([k, label, opts]) => `<div class="rule"><span>${label}</span><div class="seg">${opts.map(([v, text]) => {
-      const bad = (k === 'max' && v === 0 && !r.tank.mines) || (k === 'mines' && v === 0 && !r.tank.max);
-      return `<button type="button" data-rule="${k}" data-v='${JSON.stringify(v)}' aria-pressed="${value(k) === v}" ${!host || !lobby || bad ? 'disabled' : ''}>${text}</button>`;
-    }).join('')}</div></div>`).join('');
+    const off = !host || !lobby;
+    const bad = (k, v) => (k === 'max' && v === 0 && !r.tank.mines) || (k === 'mines' && v === 0 && !r.tank.max);
+    const rules = RULES.map(([k, label, opts, pick]) => pick
+      ? `<label class="rule"><span>${label}</span><select class="pick" data-rule="${k}" ${off ? 'disabled' : ''}>${opts.map(([v, text]) => `<option value="${v}" ${value(k) === v ? 'selected' : ''} ${bad(k, v) ? 'disabled' : ''}>${text}</option>`).join('')}</select></label>`
+      : `<div class="rule"><span>${label}</span><div class="seg">${opts.map(([v, text]) => `<button type="button" data-rule="${k}" data-v='${JSON.stringify(v)}' aria-pressed="${value(k) === v}" ${off || bad(k, v) ? 'disabled' : ''}>${text}</button>`).join('')}</div></div>`).join('');
+    if (rules !== shownRules) { shownRules = rules; $('lbRules').innerHTML = rules; }
     const go = $('lbGo'), mine = me();
     const humans = r.slots.filter((p) => p && !p.bot && p.id !== r.host);
     const waiting = humans.filter((p) => !p.ready).length;
@@ -260,6 +262,14 @@ export function createMulti(ctx) {
       $('lbStatus').textContent = mine && mine.ready ? '等待房主開始' : '';
     } else { go.textContent = '觀戰中'; go.disabled = true; $('lbStatus').textContent = ''; }
   }
+
+  $('lobby').addEventListener('change', (e) => {
+    const s = e.target.closest('select[data-rule]');
+    if (!s || s.disabled || !client) return;
+    audio.unlock(); audio.play('click');
+    shownRules = '';
+    client.act({ type: 'tank', key: s.dataset.rule, value: Number(s.value) });
+  });
 
   $('lobby').addEventListener('click', (e) => {
     const b = e.target.closest('button');

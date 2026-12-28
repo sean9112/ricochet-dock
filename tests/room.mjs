@@ -43,8 +43,8 @@ for (const a of ARENAS) {
   assert.ok(r.apply('u0', { type: 'mode', mode: 'rounds' }));
   assert.equal(r.apply('u0', { type: 'mode', mode: 'ctf' }), false);
   assert.ok(r.apply('u0', { type: 'ff', on: true }));
-  for (const [key, value] of [['speed', 'fast'], ['weapon', 'rocket'], ['max', 5], ['bounces', 2], ['mines', 5]]) assert.ok(r.apply('u0', { type: 'tank', key, value }), `${key}=${value}`);
-  for (const [key, value] of [['speed', 'fixed'], ['weapon', 'lance'], ['max', -1], ['max', 6], ['bounces', 3], ['mines', 6], ['mines', '2'], ['hp', 3]]) assert.equal(r.apply('u0', { type: 'tank', key, value }), false, `不能設 ${key}=${value}`);
+  for (const [key, value] of [['speed', 'turbo'], ['max', 8], ['bounces', 3], ['speed', 'fast'], ['weapon', 'rocket'], ['max', 5], ['bounces', 2], ['mines', 5]]) assert.ok(r.apply('u0', { type: 'tank', key, value }), `${key}=${value}`);
+  for (const [key, value] of [['speed', 'fixed'], ['speed', 'warp'], ['weapon', 'lance'], ['max', -1], ['max', 9], ['bounces', 4], ['mines', 6], ['mines', '2'], ['hp', 3]]) assert.equal(r.apply('u0', { type: 'tank', key, value }), false, `不能設 ${key}=${value}`);
   assert.equal(r.apply('u1', { type: 'tank', key: 'max', value: 1 }), false, '只有房主能改性能');
   assert.deepEqual(s.tank, { speed: 'fast', weapon: 'rocket', max: 5, bounces: 2, mines: 5 });
   assert.ok(r.apply('u0', { type: 'tank', key: 'max', value: 0 }), '子彈可以設為 0');
@@ -111,7 +111,7 @@ const runner = (m) => (sec) => { for (let i = 0; i < sec * 120; i++) { m.step(1 
 
 {
   const m = new Match(open, duo(), { rng: seeded(4), rules: { delay: 0 } }), w = m.world, [a, a2, b] = w.tanks, run = runner(m);
-  assert.equal(m.rules.time, 600, '團隊死鬥 10 分鐘');
+  assert.equal(m.rules.time, 360, '團隊死鬥 6 分鐘');
   a.cool = a2.cool = 0;
   a.x = a2.x = 60; a.y = 60; a2.y = 110;
   m.control('p0', { x: 0, y: 0, aim: Math.PI / 2, fire: true, seq: 5 });
@@ -137,7 +137,7 @@ const runner = (m) => (sec) => { for (let i = 0; i < sec * 120; i++) { m.step(1 
   m.control('p2', { x: -5, y: 0 });
   run(0.5);
   assert.ok(x - b.x > 20 && x - b.x <= TYPES.player.speed * 0.5 + 1, '移動量不能超過上限');
-  m.clock = 600; m.score = [3, 3];
+  m.clock = m.rules.time; m.score = [3, 3];
   m.step(1 / 120);
   assert.ok(!m.over && m.overtime, '時間到平手進延長賽');
   m.score[1]++;
@@ -214,6 +214,8 @@ const runner = (m) => (sec) => { for (let i = 0; i < sec * 120; i++) { m.step(1 
 }
 
 {
+  const top = customTank({ speed: 'turbo', weapon: 'shell', max: 8, bounces: 3, mines: 0 });
+  assert.deepEqual([top.speed, top.max, top.gun.bounces, top.dodge], [200, 8, 3, 1], '超快、8 發、反彈 3 次');
   const strong = customTank({ speed: 'slow', weapon: 'shell', max: 1, bounces: 0, mines: 0 });
   const m = new Match(open, duo(), { rng: seeded(11), rules: { delay: 0 }, tank: { speed: 'slow', weapon: 'shell', max: 1, bounces: 0, mines: 0 } }), [a] = m.world.tanks;
   assert.deepEqual([a.type.speed, a.type.gun.bounces, a.type.max, a.type.mines], [strong.speed, 0, 1, 0]);
@@ -231,6 +233,19 @@ const runner = (m) => (sec) => { for (let i = 0; i < sec * 120; i++) { m.step(1 
   let laid = 0;
   for (let i = 0; i < 120 * 20; i++) { bots.step(1 / 120); laid += bots.world.events.filter((e) => e.e === 'mine').length; bots.world.events.length = 0; }
   assert.ok(laid >= 3, `只有地雷時電腦也會放雷（${laid} 顆）`);
+  const big = new Match(open, duo(), { rng: seeded(14), rules: { delay: 0 }, tank: { speed: 'turbo', weapon: 'shell', max: 8, bounces: 3, mines: 0 } }), [d] = big.world.tanks;
+  d.x = 400; d.y = 260;
+  let shot = 0;
+  for (let i = 0; i < 9; i++) { d.cool = 0; if (big.world.fire(d, (i / 9) * Math.PI * 2)) shot++; }
+  assert.equal(shot, 8, '彈數 8 時場上最多 8 發');
+  assert.equal(big.world.bullets.at(-1).bounces, 3, '子彈可以反彈 3 次');
+  big.world.bullets.length = 0;
+  d.x = 100;
+  big.control('p0', { x: 1, y: 0 });
+  for (let i = 0; i < 30; i++) big.step(1 / 120);
+  const x0 = d.x;
+  for (let i = 0; i < 60; i++) big.step(1 / 120);
+  assert.ok(Math.abs(d.x - x0 - 100) < 3, `超快每秒 200（半秒走了 ${(d.x - x0).toFixed(1)}）`);
 }
 
 const N = Number(process.argv[2] || 2);

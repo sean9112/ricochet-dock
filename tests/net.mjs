@@ -250,7 +250,14 @@ function soak({ lat, jitter, loss, seed, mode = 'tdm', arena = 'container-yard',
     }
   }
   const maxErr = errs.reduce((a, b) => Math.max(a, b), 0), seen = gaps;
-  H.run(1.5);
+  const was = new Map();
+  let flip = -Infinity, settle = 0;
+  const watch = () => {
+    const sm = H.server.match;
+    if (!sm) return;
+    for (const t of sm.world.tanks) { if (was.has(t.id) && was.get(t.id) !== t.alive) flip = H.server.simT; was.set(t.id, t.alive); }
+  };
+  while (settle < 15 && (settle < 1.5 || H.server.simT - flip < 0.6)) { H.run(0.1, watch); settle += 0.1; }
   const m = H.server.match;
   if (m) {
     for (const c of people) {
@@ -276,6 +283,7 @@ const cases = [
   { lat: 0.12, jitter: 0.05, loss: 0.1, seed: 13, tank: { weapon: 'rocket', bounces: 2, mines: 5 } },
   { lat: 0.06, jitter: 0.03, loss: 0.05, seed: 14, mode: 'rounds', arena: 'harbor-lanes', tank: { mines: 5 } },
   { lat: 0.15, jitter: 0.08, loss: 0.15, seed: 15, arena: 'harbor-canal', tank: { speed: 'slow', max: 0, mines: 5 } },
+  { lat: 0.08, jitter: 0.04, loss: 0.05, seed: 16, arena: 'harbor-lanes', tank: { speed: 'turbo', max: 8, bounces: 3, mines: 5 } },
 ];
 for (const c of cases) {
   const r = soak(c);

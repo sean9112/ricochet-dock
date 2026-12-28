@@ -3,7 +3,7 @@ import { newBrain } from './ai.js';
 import { customTank } from './config.js';
 
 export const MODES = {
-  tdm: { time: 600, respawn: 3 },
+  tdm: { time: 360, respawn: 3 },
   rounds: { round: 150, target: 6, lead: 2, settle: 2, gap: 3 },
 };
 
