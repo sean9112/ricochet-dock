@@ -4,6 +4,7 @@ import { LEVELS } from './levels.js';
 import { customTank, STEP, BLAST_R, MINE_HIT } from './config.js';
 import { PROTO } from './server.js';
 import { turnTo } from './util.js';
+import { botName } from './i18n.js';
 
 const SKIN = ['player', 'foe', 'ally'];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -77,7 +78,7 @@ export class Client {
 
   build(m) {
     if (this.offset === null) this.offset = m.at - this.now();
-    const roster = m.roster.map((r) => ({ ...r, local: r.id === this.id }));
+    const roster = m.roster.map((r) => ({ ...r, name: botName(r), local: r.id === this.id }));
     const coop = m.kind === 'coop', level = coop ? LEVELS[m.level] : arena(m.arena);
     const w = new World(level, { roster, coop, mirror: true, friendlyFire: !!m.rules.ff, tank: m.tank ? customTank(m.tank) : undefined, rng: () => 0.5 });
     const me = w.player;

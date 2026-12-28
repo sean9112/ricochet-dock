@@ -1,18 +1,17 @@
 {
   "name": "Ricochet Dock",
   "short_name": "Ricochet Dock",
-  "description": "俯視角坦克射擊。子彈會在貨櫃之間反彈，算好角度從掩體後方出手。",
-  "lang": "zh-Hant-TW",
+  "description": "A top-down tank shooter where bullets ricochet between shipping containers.",
+  "lang": "en",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
   "display_override": ["fullscreen", "standalone"],
   "orientation": "landscape",
-  "background_color": "#c9f6f1",
+  "background_color": "#eff7f6",
   "theme_color": "#c9f6f1",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
   ]
 }

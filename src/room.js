@@ -4,7 +4,7 @@ import { LEVELS, STARTS } from './levels.js';
 import { TANK_OPTIONS, TANK_DEFAULT } from './config.js';
 
 export const SEATS = 5;
-export const PAIR = 2;
+const PAIR = 2;
 export const BENCH = { cloud: 10, host: 4 };
 const CODE_CHARS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 export const makeCode = (rng = Math.random) => Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(rng() * CODE_CHARS.length)]).join('');
@@ -49,7 +49,7 @@ export class Room {
     switch (act.type) {
       case 'join': {
         if (me) return false;
-        const name = String(act.name || '玩家').trim().slice(0, 12) || '玩家';
+        const name = String(act.name || 'Player').trim().slice(0, 12) || 'Player';
         const reach = Number.isInteger(act.reach) ? Math.max(0, Math.min(LEVELS.length - 1, act.reach)) : 0;
         const count = (team) => s.slots.filter((p, i) => p && this.teamOf(i) === team).length;
         const team = count(1) < count(0) ? 1 : 0;
@@ -95,7 +95,7 @@ export class Room {
           const used = new Set(s.slots.filter((p) => p && p.bot).map((p) => p.n));
           let n = 1;
           while (used.has(n)) n++;
-          s.slots[act.slot] = { id: `bot-${n}`, name: `電腦 ${n}`, bot: true, n };
+          s.slots[act.slot] = { id: `bot-${n}`, name: `Bot ${n}`, bot: true, n };
           return true;
         }
         if (!cur || !cur.bot) return false;

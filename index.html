@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="zh-Hant-TW">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Ricochet Dock</title>
-<meta name="description" content="俯視角坦克射擊網頁遊戲。子彈會在貨櫃之間反彈，算好角度從掩體後方出手。30 關、9 種敵方戰車，可以開房間和朋友最多 5 對 5 對戰，支援鍵盤滑鼠、手把與觸控。">
+<meta name="description" content="A top-down tank shooter where bullets ricochet between shipping containers. 30 levels, 9 enemy tank types, co-op adventure and up to 5v5 online battles. Keyboard, mouse, gamepad and touch.">
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#c9f6f1">
 <meta name="color-scheme" content="only light">
@@ -18,15 +18,15 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='6' y='14' width='52' height='36' rx='8' fill='%233d8bfd' stroke='%2316161f' stroke-width='4'/%3E%3Ccircle cx='28' cy='32' r='11' fill='%23ffd23f' stroke='%2316161f' stroke-width='4'/%3E%3Crect x='32' y='28' width='28' height='8' rx='2' fill='%2316161f'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap">
+<link id="fontCss" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-mode="title">
-<div id="stage" aria-label="遊戲畫面"></div>
+<div id="stage" data-t-label="stage"></div>
 <div id="probe" aria-hidden="true"></div>
 <div id="turn" role="alert">
   <svg viewBox="0 0 120 120" aria-hidden="true"><rect class="phone" x="38" y="16" width="44" height="80" rx="9"/><rect class="lcd" x="44" y="26" width="32" height="56" rx="3"/><path class="arrow" d="M96 40a40 40 0 0 1 4 34"/><path class="arrow" d="M93 69l7 6 4-9"/></svg>
-  <p>請將手機轉為橫向</p>
+  <p data-t="turn"></p>
 </div>
 
 <header id="hud">
@@ -34,118 +34,118 @@
     <div class="pill" id="where"><b id="levelNo"></b><span id="levelName"></span></div>
   </div>
   <div class="group">
-    <div class="pill" id="score" aria-label="比分"></div>
-    <div class="pill" id="foes" aria-label="剩餘敵人"></div>
+    <div class="pill" id="score" data-t-label="score"></div>
+    <div class="pill" id="foes" data-t-label="foes"></div>
     <div class="pill" id="lives"></div>
-    <button class="icon" id="btnFull" type="button" aria-label="全螢幕" title="全螢幕" aria-pressed="false"><svg viewBox="0 0 24 24"><path class="line enter" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="line exit" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button>
-    <button class="icon" id="btnSound" type="button" aria-label="聲音開關"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
-    <button class="icon" id="btnPause" type="button" aria-label="暫停"><svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
+    <button class="icon" id="btnFull" type="button" data-t-label="full" title="" aria-pressed="false"><svg viewBox="0 0 24 24"><path class="line enter" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="line exit" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button>
+    <button class="icon" id="btnSound" type="button" data-t-label="sound"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
+    <button class="icon" id="btnPause" type="button" data-t-label="pause"><svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
   </div>
 </header>
 
 <ol id="feed" aria-live="polite"></ol>
-<p id="watching" hidden>觀戰中</p>
+<p id="watching" hidden></p>
 <div id="zoneL" class="zone" aria-hidden="true"></div>
 <div id="zoneR" class="zone" aria-hidden="true"></div>
 <div id="stick" class="stick" aria-hidden="true"><i></i></div>
 <div id="stickR" class="stick" aria-hidden="true"><i></i></div>
-<button id="btnMine" type="button" aria-label="放地雷"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path class="line" d="M12 6V3M17 8l2-2M7 8L5 6"/></svg></button>
+<button id="btnMine" type="button" data-t-label="mine"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path class="line" d="M12 6V3M17 8l2-2M7 8L5 6"/></svg></button>
 <div id="card" role="status" hidden></div>
 
 <main id="title" class="screen">
   <div class="brand">
     <h1><span>RICOCHET</span><span>DOCK</span></h1>
-    <p class="kicker">跳彈碼頭</p>
+    <p class="kicker" data-t="kicker"></p>
   </div>
   <nav class="menu">
-    <button class="go" id="btnAdventure" type="button">冒險</button>
-    <button id="btnVersus" type="button">對戰</button>
-    <button id="btnCodex" type="button">戰車圖鑑</button>
-    <button id="btnSettings" type="button">設定</button>
-    <button id="ctrlTip" type="button">操作方式：<b></b>・可在設定切換</button>
+    <button class="go" id="btnAdventure" type="button" data-t="adventure"></button>
+    <button id="btnVersus" type="button" data-t="versus"></button>
+    <button id="btnCodex" type="button" data-t="codex"></button>
+    <button id="btnSettings" type="button" data-t="settings"></button>
+    <button id="ctrlTip" type="button"></button>
   </nav>
 </main>
 
 <section class="panel" id="settings" hidden>
   <div class="sheet">
-    <header><h2>設定</h2><button class="icon close" data-close type="button" aria-label="關閉"><svg viewBox="0 0 24 24"><path class="line" d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+    <header><h2 data-t="settings"></h2><button class="icon close" data-close type="button" data-t-label="close"><svg viewBox="0 0 24 24"><path class="line" d="M6 6l12 12M18 6L6 18"/></svg></button></header>
     <div class="toggles">
-      <button data-set="sfx" type="button">音效</button>
-      <button data-set="music" type="button">音樂</button>
-      <button data-set="guide" type="button">彈道線</button>
-      <button data-set="ctrl" type="button">操作</button>
+      <button data-set="sfx" type="button"></button>
+      <button data-set="music" type="button"></button>
+      <button data-set="guide" type="button"></button>
+      <button data-set="ctrl" type="button"></button>
     </div>
   </div>
 </section>
 
 <section class="panel" id="levels" hidden>
   <div class="sheet wide">
-    <header><h2>選擇關卡</h2><button class="icon close" data-close type="button" aria-label="關閉"><svg viewBox="0 0 24 24"><path class="line" d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+    <header><h2 data-t="levels"></h2><button class="icon close" data-close type="button" data-t-label="close"><svg viewBox="0 0 24 24"><path class="line" d="M6 6l12 12M18 6L6 18"/></svg></button></header>
     <div id="levelGrid"></div>
   </div>
 </section>
 
 <section class="panel" id="codex" hidden>
   <div class="sheet wide">
-    <header><h2>戰車圖鑑</h2><button class="icon close" data-close type="button" aria-label="關閉"><svg viewBox="0 0 24 24"><path class="line" d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+    <header><h2 data-t="codex"></h2><button class="icon close" data-close type="button" data-t-label="close"><svg viewBox="0 0 24 24"><path class="line" d="M6 6l12 12M18 6L6 18"/></svg></button></header>
     <ul id="codexList"></ul>
   </div>
 </section>
 
 <section class="panel" id="pause" hidden>
   <div class="sheet">
-    <h2>暫停</h2>
-    <button class="go" id="btnResume" type="button">繼續</button>
-    <button id="btnRestart" type="button">重新開始本關</button>
+    <h2 data-t="pause"></h2>
+    <button class="go" id="btnResume" type="button" data-t="resume"></button>
+    <button id="btnRestart" type="button" data-t="restart"></button>
     <div class="toggles">
-      <button data-set="sfx" type="button">音效</button>
-      <button data-set="music" type="button">音樂</button>
-      <button data-set="guide" type="button">彈道線</button>
-      <button data-set="ctrl" type="button">操作</button>
+      <button data-set="sfx" type="button"></button>
+      <button data-set="music" type="button"></button>
+      <button data-set="guide" type="button"></button>
+      <button data-set="ctrl" type="button"></button>
     </div>
-    <button id="btnQuit" type="button">回到標題</button>
+    <button id="btnQuit" type="button" data-t="quit"></button>
   </div>
 </section>
 
 <section class="panel" id="adventure" hidden>
   <div class="sheet">
-    <header><h2>冒險</h2><button class="icon close" data-close type="button" aria-label="關閉"><svg viewBox="0 0 24 24"><path class="line" d="M6 6l12 12M18 6L6 18"/></svg></button></header>
-    <section class="way"><h3>單人</h3><button class="go" id="btnStart" type="button">開始遊戲</button><button id="btnLevels" type="button">選擇關卡</button></section>
-    <section class="way"><h3>雙人</h3><button id="btnCoop" type="button">建立或加入房間</button></section>
+    <header><h2 data-t="adventure"></h2><button class="icon close" data-close type="button" data-t-label="close"><svg viewBox="0 0 24 24"><path class="line" d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+    <section class="way"><h3 data-t="solo"></h3><button class="go" id="btnStart" type="button" data-t="start"></button><button id="btnLevels" type="button" data-t="levels"></button></section>
+    <section class="way"><h3 data-t="duo"></h3><button id="btnCoop" type="button" data-t="coopRoom"></button></section>
   </div>
 </section>
 
 <section class="panel" id="mpName" hidden>
   <div class="sheet">
-    <header><h2 id="mpTitle">對戰</h2><button class="icon close" data-close type="button" aria-label="關閉"><svg viewBox="0 0 24 24"><path class="line" d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+    <header><h2 id="mpTitle"></h2><button class="icon close" data-close type="button" data-t-label="close"><svg viewBox="0 0 24 24"><path class="line" d="M6 6l12 12M18 6L6 18"/></svg></button></header>
     <form id="mpNameForm" class="step">
-      <label class="field"><span>你的名稱</span><input id="mpNameInput" maxlength="12" autocomplete="nickname" enterkeyhint="done" spellcheck="false"></label>
-      <button class="go" id="mpNameOk" type="submit">確定</button>
+      <label class="field"><span data-t="name"></span><input id="mpNameInput" maxlength="12" autocomplete="nickname" enterkeyhint="done" spellcheck="false"></label>
+      <button class="go" id="mpNameOk" type="submit" data-t="ok"></button>
     </form>
     <div id="mpPick" class="step" hidden>
-      <p class="who"><span id="mpWho"></span><button id="mpRename" type="button">修改</button></p>
-      <button class="go" id="mpCreate" type="button">建立房間</button>
+      <p class="who"><span id="mpWho"></span><button id="mpRename" type="button" data-t="rename"></button></p>
+      <button class="go" id="mpCreate" type="button" data-t="create"></button>
       <form id="mpJoinForm" class="join">
-        <input id="mpCode" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="房號" aria-label="房號">
-        <button id="mpJoin" type="submit">加入</button>
+        <input id="mpCode" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" data-t-hint="code" data-t-label="code">
+        <button id="mpJoin" type="submit" data-t="join"></button>
       </form>
     </div>
     <p id="mpMsg" class="msg" role="status"></p>
   </div>
 </section>
 
-<section class="screen" id="lobby" aria-label="房間">
+<section class="screen" id="lobby" data-t-label="room">
   <div class="lobby">
     <header class="lbTop">
-      <div class="code"><small>房號</small><b id="lbCode"></b></div>
-      <button id="lbShare" type="button">邀請</button>
-      <button id="lbLeave" type="button">離開</button>
+      <div class="code"><small data-t="code"></small><b id="lbCode"></b></div>
+      <button id="lbShare" type="button" data-t="invite"></button>
+      <button id="lbLeave" type="button" data-t="leave"></button>
     </header>
     <div class="teams">
-      <section class="team"><h3><i class="dot a"></i>A 隊</h3><ol id="lbA"></ol></section>
-      <section class="team"><h3><i class="dot b"></i>B 隊</h3><ol id="lbB"></ol></section>
+      <section class="team"><h3 class="a" data-t="teamA"></h3><ol id="lbA"></ol></section>
+      <section class="team"><h3 class="b" data-t="teamB"></h3><ol id="lbB"></ol></section>
     </div>
-    <section class="bench"><h3>觀眾席</h3><ol id="lbBench"></ol></section>
+    <section class="bench"><h3 data-t="bench"></h3><ol id="lbBench"></ol></section>
     <section class="rules" id="lbRules"></section>
     <footer class="lbBottom">
       <p id="lbStatus"></p>
@@ -156,18 +156,18 @@
 
 <section class="panel" id="netMenu" hidden>
   <div class="sheet">
-    <h2 id="nmTitle">選單</h2>
-    <p id="roomTag"><small>房號</small><b></b></p>
+    <h2 id="nmTitle"></h2>
+    <p id="roomTag"><small data-t="code"></small><b></b></p>
     <p id="nmWho" class="msg" hidden></p>
-    <button class="go" id="nmResume" type="button">回到對戰</button>
+    <button class="go" id="nmResume" type="button"></button>
     <div class="toggles">
-      <button data-set="sfx" type="button">音效</button>
-      <button data-set="music" type="button">音樂</button>
-      <button data-set="guide" type="button">彈道線</button>
-      <button data-set="ctrl" type="button">操作</button>
+      <button data-set="sfx" type="button"></button>
+      <button data-set="music" type="button"></button>
+      <button data-set="guide" type="button"></button>
+      <button data-set="ctrl" type="button"></button>
     </div>
-    <button id="nmEnd" type="button">結束這場</button>
-    <button id="nmLeave" type="button">離開房間</button>
+    <button id="nmEnd" type="button"></button>
+    <button id="nmLeave" type="button"></button>
   </div>
 </section>
 
@@ -177,8 +177,8 @@
     <p id="nrScore"></p>
     <table id="nrTable"></table>
     <div class="acts">
-      <button class="go" id="nrBack" type="button">回到房間</button>
-      <button id="nrLeave" type="button">離開</button>
+      <button class="go" id="nrBack" type="button" data-t="backRoom"></button>
+      <button id="nrLeave" type="button" data-t="leave"></button>
     </div>
   </div>
 </section>
@@ -189,7 +189,7 @@
     <p id="resText"></p>
     <dl id="resStats"></dl>
     <button class="go" id="btnAgain" type="button"></button>
-    <button id="btnHome" type="button">回到標題</button>
+    <button id="btnHome" type="button" data-t="home"></button>
   </div>
 </section>
 

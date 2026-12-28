@@ -4,36 +4,34 @@ import { ARENAS, arena } from './arenas.js';
 import { SEATS, validCode } from './room.js';
 import { LEVELS, ZONE_OF, STARTS } from './levels.js';
 import { MODES } from './match.js';
-import { TANK_OPTIONS } from './config.js';
+import { TANK_OPTIONS, ZONES } from './config.js';
+import { mapThumb } from './bake.js';
+import { pan, pips } from './util.js';
+import { ic } from './icons.js';
+import { t as T, levelName, arenaName, tankName, botName } from './i18n.js';
 
 const NAME_KEY = 'ricochet-dock-name', ID_KEY = 'ricochet-dock-id';
 const WHY = {
-  version: '房主的遊戲版本不同，請重新整理頁面',
-  full: '房間已滿',
-  replaced: '你在其他分頁進入了這個房間',
-  timeout: '連線逾時',
-  closed: '開房的人關閉了房間',
-  notfound: '找不到這個房號',
-  'peer-unavailable': '找不到這個房號',
-  'unavailable-id': '無法建立房間，請再試一次',
-  'browser-incompatible': '這個瀏覽器不支援多人連線',
-  lost: '和房主的連線中斷了',
+  version: 'eVersion', full: 'eFull', replaced: 'eReplaced', timeout: 'eTimeout', closed: 'eClosed', notfound: 'eNotFound',
+  'peer-unavailable': 'eNotFound', 'unavailable-id': 'eUnavailable', 'browser-incompatible': 'eBrowser', lost: 'eLost',
 };
-const RULES = [
-  ['arena', '地圖', ARENAS.map((a) => [a.id, a.name])],
-  ['mode', '模式', [['tdm', '團隊死鬥'], ['rounds', '回合淘汰']]],
-  ['ff', '友傷', [[false, '關'], [true, '開']]],
-  ['speed', '移動', [['slow', '緩慢'], ['fast', '快速'], ['turbo', '超快']]],
-  ['weapon', '彈速', [['shell', '砲彈'], ['rocket', '火箭']]],
-  ['max', '彈數', TANK_OPTIONS.max.map((v) => [v, String(v)]), true],
-  ['bounces', '反彈', TANK_OPTIONS.bounces.map((v) => [v, String(v)]), true],
-  ['mines', '地雷', TANK_OPTIONS.mines.map((v) => [v, String(v)]), true],
-];
-const TEAM_NAME = ['A 隊', 'B 隊'];
+const whyText = (k) => T(WHY[k] || 'eLost');
+const SEG = {
+  mode: ['tdm', 'rounds'],
+  ff: [false, true],
+  speed: ['slow', 'fast', 'turbo'],
+  weapon: ['shell', 'rocket'],
+};
+const segText = (v) => T(v === false ? 'off' : v === true ? 'on' : v);
+const LABEL = { mode: 'mode', ff: 'ff', speed: 'move', weapon: 'shot', max: 'ammo', bounces: 'bounce', mines: 'mines' };
+const tip = (k) => `title="${T(k)}" aria-label="${T(k)}"`;
+const thumbs = {};
+const thumb = (map, zone) => (thumbs[map.join('')] ||= mapThumb(map, ZONES[zone]).toDataURL());
+const TEAM_NAME = ['teamA', 'teamB'];
+const teamName = (k) => T(TEAM_NAME[k]);
 const NET = TRANSPORTS.host;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-const pan = (x, W) => Math.max(-0.8, Math.min(0.8, (x / W - 0.5) * 1.6)) || 0;
 
 function sessionId() {
   try {
@@ -61,11 +59,11 @@ export function createMulti(ctx) {
   const now = () => performance.now() / 1000;
 
   const msg = (text) => { $('mpMsg').textContent = text || ''; };
-  const errText = (e) => WHY[e && e.type] || WHY[e] || '連不上配對伺服器，請稍後再試';
+  const errText = (e) => { const k = WHY[e && e.type] || WHY[e]; return T(k || 'eDefault'); };
 
   function open(preset = '', kind = 'versus') {
     want = kind;
-    $('mpTitle').textContent = preset ? '加入房間' : kind === 'coop' ? '雙人冒險' : '對戰';
+    $('mpTitle').textContent = T(preset ? 'joinRoom' : kind === 'coop' ? 'coop' : 'versus');
     msg('');
     let name = '';
     try { name = localStorage.getItem(NAME_KEY) || ''; } catch {}
@@ -89,7 +87,7 @@ export function createMulti(ctx) {
     if (validCode($('mpCode').value)) join(e);
   }
 
-  const myName = () => { try { return localStorage.getItem(NAME_KEY) || '玩家'; } catch { return '玩家'; } };
+  const myName = () => { try { return localStorage.getItem(NAME_KEY) || T('player'); } catch { return T('player'); } };
 
   function busy(on) { for (const id of ['mpCreate', 'mpJoin', 'mpRename']) $(id).disabled = on; }
 
@@ -104,7 +102,7 @@ export function createMulti(ctx) {
   }
 
   async function create() {
-    busy(true); msg('建立房間中…');
+    busy(true); msg(T('creating'));
     try {
       await loadPeer();
       let pending = [];
@@ -123,8 +121,8 @@ export function createMulti(ctx) {
     if (e) e.preventDefault();
     const c = $('mpCode').value.trim().toUpperCase();
     $('mpCode').value = c;
-    if (!validCode(c)) { msg('房號是 4 個英數字'); $('mpCode').focus(); return; }
-    busy(true); msg('連線中…');
+    if (!validCode(c)) { msg(T('codeRule')); $('mpCode').focus(); return; }
+    busy(true); msg(T('connecting'));
     try {
       await loadPeer();
       makeClient((m, fast) => link && link.send(m, fast));
@@ -154,9 +152,9 @@ export function createMulti(ctx) {
     link = null;
     if (l) l.close();
     if (leaving || !client || hosting) return;
-    if (why === 'notfound' && retry >= 3) return quit(WHY.lost);
-    if (++retry > 8) return quit(WHY.lost);
-    if (cardKey !== 'retry') { ctx.showCard('<h2>重新連線中</h2>', ''); cardKey = 'retry'; }
+    if (why === 'notfound' && retry >= 3) return quit(whyText('lost'));
+    if (++retry > 8) return quit(whyText('lost'));
+    if (cardKey !== 'retry') { ctx.showCard(`<h2>${T('reconnecting')}</h2>`, ''); cardKey = 'retry'; }
     const my = token;
     clearTimeout(retryTimer);
     retryTimer = setTimeout(() => {
@@ -187,7 +185,7 @@ export function createMulti(ctx) {
     ctx.setMode('lobby');
     $('lbCode').textContent = code;
     $('roomTag').querySelector('b').textContent = code;
-    $('lbLeave').textContent = hosting ? '關閉房間' : '離開';
+    $('lbLeave').textContent = T(hosting ? 'closeRoom' : 'leave');
     try { history.replaceState(null, '', '#room=' + code); } catch {}
     renderLobby(true);
   }
@@ -222,12 +220,13 @@ export function createMulti(ctx) {
     if (text) { open(); $('mpPick').hidden = false; $('mpNameForm').hidden = true; $('mpWho').textContent = myName(); msg(text); }
   }
 
-  const me = () => client && client.room && [...client.room.slots, ...client.room.bench].find((p) => p && p.id === client.id);
+  const find = (id) => client && client.room && [...client.room.slots, ...client.room.bench].find((p) => p && p.id === id);
+  const me = () => client && find(client.id);
   const amHost = () => client && client.room && client.room.host === client.id;
   const mySeat = () => client && client.room ? client.room.slots.findIndex((p) => p && p.id === client.id) : -1;
   const isCoop = () => !!(client && client.room && client.room.kind === 'coop');
   const coopPlayer = () => isCoop() && client.match && !client.match.over && mySeat() >= 0;
-  const nameOf = (id) => { const p = client && client.room && [...client.room.slots, ...client.room.bench].find((v) => v && v.id === id); return p ? p.name : '玩家'; };
+  const nameOf = (id) => { const p = find(id); return p ? botName(p) : T('player'); };
 
   function renderLobby(force) {
     const r = client && client.room;
@@ -237,63 +236,68 @@ export function createMulti(ctx) {
     lobbyKey = key;
     const host = amHost(), lobby = r.phase === 'lobby', seatNo = mySeat(), coop = r.kind === 'coop';
     $('lobby').classList.toggle('coop', coop);
+    const side = seatNo < 0 ? -1 : seatNo < SEATS ? 0 : 1;
+    const look = (p, i) => {
+      if (p.id === client.id) return 'player';
+      const team = coop || i < SEATS ? 0 : 1;
+      if (coop) return 'ally';
+      return side < 0 ? (team ? 'foe' : 'player') : team === side ? 'ally' : 'foe';
+    };
     const seat = (p, i) => {
       const you = p && p.id === client.id, away = p && client.away.includes(p.id);
-      const tags = [p && p.id === r.host ? '<em class="crown">房主</em>' : '', p && p.ready ? '<em class="ok">準備</em>' : '', away ? '<em class="off">斷線</em>' : ''].join('');
+      const tags = [p && p.id === r.host ? `<em class="crown" ${tip('tagHost')}>${ic('crown')}</em>` : '', p && p.ready ? `<em class="ok" ${tip('tagReady')}>${ic('check')}</em>` : '', away ? `<em class="off" ${tip('tagAway')}>${ic('away')}</em>` : ''].join('');
       const ping = p && !p.bot && client.ping[p.id] ? `<small>${client.ping[p.id]}ms</small>` : '';
       const no = coop ? `<em class="pn">${i + 1}P</em>` : '';
-      const label = p ? `${no}<b>${esc(p.name)}</b>${you ? '<i>你</i>' : ''}${tags}${ping}` : `${no}<span>空位</span>`;
+      const label = p ? `${no}<img class="tk" src="${ctx.tankURL(look(p, i))}" alt=""><b>${esc(botName(p))}</b>${you ? `<i ${tip('tagYou')}>${ic('you')}</i>` : ''}${tags}${ping}` : `${no}<span>${T('empty')}</span>`;
       let extra = '';
-      if (host && lobby && !p && !coop) extra = `<button class="mini" data-bot="${i}" type="button">＋電腦</button>`;
-      if (host && lobby && p && p.bot) extra = `<button class="mini" data-unbot="${i}" type="button">移除</button>`;
-      if (host && p && !p.bot && !you) extra = `<button class="mini" data-host="${esc(p.id)}" type="button">交給他</button>`;
+      if (host && lobby && !p && !coop) extra = `<button class="mini" data-bot="${i}" type="button" ${tip('addBot')}>${ic('plus')}${ic('cpu')}</button>`;
+      if (host && lobby && p && p.bot) extra = `<button class="mini" data-unbot="${i}" type="button" ${tip('remove')}>${ic('x')}</button>`;
+      if (host && p && !p.bot && !you) extra = `<button class="mini" data-host="${esc(p.id)}" type="button" ${tip('giveHost')}>${ic('crown')}</button>`;
       return `<li class="seat${you ? ' me' : ''}${p ? '' : ' empty'}${p && p.bot ? ' bot' : ''}"><button class="sit" data-slot="${i}" type="button" ${p || !lobby ? 'disabled' : ''}>${label}</button>${extra}</li>`;
     };
-    const side = seatNo < 0 ? -1 : seatNo < SEATS ? 0 : 1;
     document.querySelectorAll('#lobby .team h3').forEach((h, k) => {
-      const dot = coop ? 'ally' : side < 0 ? (k ? 'b' : 'a') : k === side ? 'ally' : 'foe';
-      h.innerHTML = `<i class="dot ${dot}"></i>${coop ? '雙人冒險' : TEAM_NAME[k]}`;
+      h.className = coop ? 'ally' : side < 0 ? (k ? 'b' : 'a') : k === side ? 'ally' : 'foe';
+      h.textContent = coop ? T('coop') : teamName(k);
     });
     $('lbA').innerHTML = r.slots.slice(0, coop ? r.slots.length : SEATS).map((p, i) => seat(p, i)).join('');
     $('lbB').innerHTML = coop ? '' : r.slots.slice(SEATS).map((p, i) => seat(p, i + SEATS)).join('');
     $('lbBench').innerHTML = r.bench.map((p, i) => {
       const you = p && p.id === client.id;
-      const extra = host && p && !you ? `<button class="mini" data-host="${esc(p.id)}" type="button">交給他</button>` : '';
-      return `<li class="seat${you ? ' me' : ''}${p ? '' : ' empty'}"><button class="sit" data-bench="${i}" type="button" ${p || !lobby ? 'disabled' : ''}>${p ? `<b>${esc(p.name)}</b>${you ? '<i>你</i>' : ''}${p.id === r.host ? '<em class="crown">房主</em>' : ''}` : '<span>空位</span>'}</button>${extra}</li>`;
+      const extra = host && p && !you ? `<button class="mini" data-host="${esc(p.id)}" type="button" ${tip('giveHost')}>${ic('crown')}</button>` : '';
+      return `<li class="seat${you ? ' me' : ''}${p ? '' : ' empty'}"><button class="sit" data-bench="${i}" type="button" ${p || !lobby ? 'disabled' : ''}>${p ? `<b>${esc(p.name)}</b>${you ? `<i ${tip('tagYou')}>${ic('you')}</i>` : ''}${p.id === r.host ? `<em class="crown" ${tip('tagHost')}>${ic('crown')}</em>` : ''}` : `<span>${T('empty')}</span>`}</button>${extra}</li>`;
     }).join('');
     const value = (k) => (k === 'arena' ? r.arena : k === 'mode' ? r.mode : k === 'ff' ? r.ff : k === 'level' ? r.start : r.tank[k]);
     const off = !host || !lobby;
-    const hostP = [...r.slots, ...r.bench].find((p) => p && p.id === r.host), reach = (hostP && hostP.reach) || 0;
+    const hostP = find(r.host), reach = (hostP && hostP.reach) || 0;
     const bad = coop ? (k, v) => k === 'level' && v > reach : (k, v) => (k === 'max' && v === 0 && !r.tank.mines) || (k === 'mines' && v === 0 && !r.tank.max);
-    const list = coop ? [['level', '關卡', STARTS.map((n) => [n, `第 ${n + 1} 關`])], RULES.find((x) => x[0] === 'ff')] : RULES;
-    const rules = list.map(([k, label, opts, pick]) => pick
-      ? `<label class="rule"><span>${label}</span><select class="pick" data-rule="${k}" ${off ? 'disabled' : ''}>${opts.map(([v, text]) => `<option value="${v}" ${value(k) === v ? 'selected' : ''} ${bad(k, v) ? 'disabled' : ''}>${text}</option>`).join('')}</select></label>`
-      : `<div class="rule"><span>${label}</span><div class="seg">${opts.map(([v, text]) => `<button type="button" data-rule="${k}" data-v='${JSON.stringify(v)}' aria-pressed="${value(k) === v}" ${off || bad(k, v) ? 'disabled' : ''}>${text}</button>`).join('')}</div></div>`).join('');
+    const seg = (k) => `<div class="rule"><span>${ic(k)}${T(LABEL[k])}</span><div class="seg">${SEG[k].map((v) => `<button type="button" data-rule="${k}" data-v='${JSON.stringify(v)}' aria-pressed="${value(k) === v}" ${off || bad(k, v) ? 'disabled' : ''}>${segText(v)}</button>`).join('')}</div></div>`;
+    const step = (k) => {
+      const opts = TANK_OPTIONS[k], v = value(k), at = opts.indexOf(v), top = opts[opts.length - 1];
+      const nudge = (j, sign) => off ? '' : `<button type="button" class="nudge" data-rule="${k}" data-v="${opts[j] ?? v}" ${opts[j] === undefined || bad(k, opts[j]) ? 'disabled' : ''}>${sign}</button>`;
+      return `<div class="rule"><span>${ic(k)}${T(LABEL[k])}</span><div class="stepper">${nudge(at - 1, '−')}${pips(v, top)}<b>${v}</b>${nudge(at + 1, '+')}</div></div>`;
+    };
+    const tile = (k, v, img, name, lock) => `<button type="button" class="tile${lock ? ' lock' : ''}" data-rule="${k}" data-v='${JSON.stringify(v)}' aria-pressed="${value(k) === v}" ${off || lock ? 'disabled' : ''}><img src="${img}" alt=""><span>${name}</span></button>`;
+    const groups = coop
+      ? [[T('gLevel'), `<div class="tiles">${STARTS.map((n) => tile('level', n, thumb(LEVELS[n].map, ZONE_OF(n)), n > reach ? T('levelN', { n: n + 1 }) : `${n + 1}　${levelName(n)}`, n > reach)).join('')}</div>`], [T('gRules'), seg('ff')]]
+      : [[T('gArena'), `<div class="tiles">${ARENAS.map((a) => tile('arena', a.id, thumb(a.map, a.zone), arenaName(a.id))).join('')}</div>${seg('mode')}${seg('ff')}`], [T('gTank'), ['speed', 'weapon'].map(seg).join('') + ['max', 'bounces', 'mines'].map(step).join('')]];
+    const rules = groups.map(([h, body]) => `<div class="rbox"><div class="rgroup"><h4>${h}</h4>${body}</div></div>`).join('');
     if (rules !== shownRules) { shownRules = rules; $('lbRules').innerHTML = rules; }
     const go = $('lbGo'), mine = me();
     const humans = r.slots.filter((p) => p && !p.bot && p.id !== r.host);
     const waiting = humans.filter((p) => !p.ready).length;
     const teams = [0, 1].map((k) => r.slots.slice(k * SEATS, k * SEATS + SEATS).some(Boolean));
     const short = coop ? !r.slots.every(Boolean) : !(teams[0] && teams[1]);
-    if (!lobby) { go.textContent = coop ? '冒險進行中' : '比賽進行中'; go.disabled = true; $('lbStatus').textContent = ''; }
+    if (!lobby) { go.textContent = T(coop ? 'coopOn' : 'matchOn'); go.disabled = true; $('lbStatus').textContent = ''; }
     else if (host) {
-      go.textContent = '開始';
+      go.textContent = T('go');
       go.disabled = short || waiting > 0;
-      $('lbStatus').textContent = short ? (coop ? '等待 2P 加入' : '兩隊都要有人或電腦') : waiting ? (coop ? '等待 2P 準備' : `等待 ${waiting} 人準備`) : '';
+      $('lbStatus').textContent = short ? T(coop ? 'wait2P' : 'needTeams') : waiting ? (coop ? T('wait2PReady') : T('waitN', { n: waiting })) : '';
     } else if (seatNo >= 0) {
-      go.textContent = mine && mine.ready ? '取消準備' : '準備';
+      go.textContent = T(mine && mine.ready ? 'unready' : 'ready');
       go.disabled = false;
-      $('lbStatus').textContent = mine && mine.ready ? '等待房主開始' : '';
-    } else { go.textContent = '觀戰中'; go.disabled = true; $('lbStatus').textContent = ''; }
+      $('lbStatus').textContent = mine && mine.ready ? T('waitStart') : '';
+    } else { go.textContent = T('watching'); go.disabled = true; $('lbStatus').textContent = ''; }
   }
-
-  $('lobby').addEventListener('change', (e) => {
-    const s = e.target.closest('select[data-rule]');
-    if (!s || s.disabled || !client) return;
-    audio.unlock(); audio.play('click');
-    shownRules = '';
-    client.act({ type: 'tank', key: s.dataset.rule, value: Number(s.value) });
-  });
 
   $('lobby').addEventListener('click', (e) => {
     const b = e.target.closest('button');
@@ -322,15 +326,15 @@ export function createMulti(ctx) {
   async function share() {
     const url = location.origin + location.pathname + '#room=' + code;
     try {
-      if (navigator.share && matchMedia('(pointer: coarse)').matches) { await navigator.share({ title: 'Ricochet Dock', text: `房號 ${code}`, url }); return; }
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) { await navigator.share({ title: 'Ricochet Dock', text: T('shareText', { code }), url }); return; }
       await navigator.clipboard.writeText(url);
-      $('lbShare').textContent = '已複製連結';
-      setTimeout(() => { $('lbShare').textContent = '邀請'; }, 1600);
+      $('lbShare').textContent = T('copied');
+      setTimeout(() => { $('lbShare').textContent = T('invite'); }, 1600);
     } catch {}
   }
 
   const sideOf = () => { const w = client.world, p = w && w.player; return p ? p.side : null; };
-  const teamLabel = (k) => { const s = sideOf(); return s === null ? TEAM_NAME[k] : k === s ? '我方' : '對方'; };
+  const teamLabel = (k) => { const s = sideOf(); return s === null ? teamName(k) : T(k === s ? 'ours' : 'theirs'); };
 
   function introCard() {
     const m = client.match, w = client.world, t = -client.clock(), go = t <= 0.6;
@@ -339,13 +343,13 @@ export function createMulti(ctx) {
     cardKey = key;
     if (go) {
       const c = document.querySelector('#card .count');
-      if (c) c.textContent = '開火！';
+      if (c) c.textContent = T('fire');
       setTimeout(() => { if (cardKey === key) { ctx.hideCard(); cardKey = 'done'; } }, 600);
       audio.play('go'); audio.intensity(2);
       return;
     }
     const counts = ctx.tally(w.tanks.filter((x) => x.alive && !x.owner)), kinds = Object.keys(counts).sort(ctx.byOrder);
-    ctx.showCard(`<p class="no">第 ${m.level + 1} 關</p><h2>${esc(LEVELS[m.level].name)}</h2><div class="chips"></div><p class="count"></p>`, '');
+    ctx.showCard(`<p class="no">${T('levelN', { n: m.level + 1 })}</p><h2>${esc(levelName(m.level))}</h2><div class="chips"></div><p class="count"></p>`, '');
     $('card').querySelector('.chips').append(...kinds.map((k) => ctx.chip(k, counts[k], 36)));
   }
 
@@ -353,8 +357,8 @@ export function createMulti(ctx) {
     const m = client.match;
     if (m.kind === 'coop') return introCard();
     const t = -client.clock();
-    const title = m.mode === 'rounds' ? `第 ${m.round} 回合` : '團隊死鬥';
-    const text = t > 0 ? String(Math.ceil(t)) : '開火！';
+    const title = m.mode === 'rounds' ? T('roundN', { n: m.round }) : T('tdm');
+    const text = t > 0 ? String(Math.ceil(t)) : T('fire');
     const key = title + text;
     if (key === cardKey) return;
     cardKey = key;
@@ -376,18 +380,18 @@ export function createMulti(ctx) {
         if (client.room.phase === 'lobby' && stage === 'game' && !(client.match && client.match.over)) toLobby();
         if (stage === 'result') $('nrBack').disabled = client.room.phase !== 'lobby';
         break;
-      case 'bye': if (n.why === 'timeout' && !hosting) lost('timeout'); else quit(WHY[n.why] || WHY.lost); break;
+      case 'bye': if (n.why === 'timeout' && !hosting) lost('timeout'); else quit(whyText(n.why)); break;
       case 'dead': dead = { at: now(), by: n.by }; break;
       case 'spawn': dead = null; ctx.hideCard(); cardKey = ''; break;
       case 'round': {
-        const s = sideOf(), who = n.win < 0 ? '平手' : s === null ? `${TEAM_NAME[n.win]}拿下這回合` : n.win === s ? '拿下這回合' : '輸掉這回合';
-        ctx.showCard(`<p class="no">第 ${n.round} 回合</p><h2>${who}</h2><div class="chips"><span>${teamLabel(0)} ${n.score[0]}</span><span>${teamLabel(1)} ${n.score[1]}</span></div>`, n.win >= 0 && n.win === s ? 'big' : '');
+        const s = sideOf(), who = n.win < 0 ? T('draw') : s === null ? T('teamRound', { team: teamName(n.win) }) : T(n.win === s ? 'wonRound' : 'lostRound');
+        ctx.showCard(`<p class="no">${T('roundN', { n: n.round })}</p><h2>${who}</h2><div class="chips"><span>${teamLabel(0)} ${n.score[0]}</span><span>${teamLabel(1)} ${n.score[1]}</span></div>`, n.win >= 0 && n.win === s ? 'big' : '');
         cardKey = 'round';
         audio.play(n.win >= 0 && n.win === s ? 'clear' : 'lose');
         break;
       }
       case 'overtime':
-        ctx.showCard('<h2>延長賽</h2><p class="count">下一個擊毀定勝負</p>', '');
+        ctx.showCard(`<h2>${T('overtime')}</h2><p class="count">${T('sudden')}</p>`, '');
         cardKey = 'ot';
         setTimeout(() => { if (cardKey === 'ot') { ctx.hideCard(); cardKey = ''; } }, 2200);
         audio.intensity(3);
@@ -395,13 +399,13 @@ export function createMulti(ctx) {
       case 'over': overAt = now() + 1.6; audio.stopSong(0.8); break;
       case 'clear':
         if (client.world.player) ctx.unlock(n.level + 1);
-        ctx.showCard(`<p class="no">第 ${n.level + 1} 關</p><h2>清空泊位</h2><div class="chips"><span>⏱ ${n.time.toFixed(1)} 秒</span></div>`, 'big');
+        ctx.showCard(`<p class="no">${T('levelN', { n: n.level + 1 })}</p><h2>${T('clear')}</h2><div class="chips"><span>⏱ ${T('secs', { s: n.time.toFixed(1) })}</span></div>`, 'big');
         cardKey = 'held';
         audio.stopSong(0.5);
         audio.play('clear');
         break;
       case 'fail':
-        ctx.showCard(`<p class="no">第 ${n.level + 1} 關</p><h2>戰車全毀</h2><p class="count">回到房間</p>`, '');
+        ctx.showCard(`<p class="no">${T('levelN', { n: n.level + 1 })}</p><h2>${T('over')}</h2><p class="count">${T('backRoom')}</p>`, '');
         cardKey = 'held';
         audio.stopSong(0.4);
         audio.play('lose');
@@ -413,7 +417,7 @@ export function createMulti(ctx) {
     const p = client.paused;
     if (p && !pauseShown) {
       openMenu();
-      $('nmWho').textContent = p === client.id ? '你暫停了遊戲' : `${nameOf(p)} 暫停了遊戲`;
+      $('nmWho').textContent = p === client.id ? T('youPaused') : T('paused', { name: nameOf(p) });
       $('nmWho').hidden = false;
       audio.pauseSong(true);
     } else if (!p && pauseShown) {
@@ -441,7 +445,7 @@ export function createMulti(ctx) {
       const now = away.has(t.owner);
       if (now === !!t.away) continue;
       t.away = now;
-      post(now ? `${tag(t)}<span>離線，由電腦接手</span>` : `${tag(t)}<span>回來了</span>`);
+      post(`${tag(t)}<i ${tip(now ? 'goneAI' : 'back')}>${now ? ic('away') + ic('cpu') : ic('check')}</i>`);
     }
   }
 
@@ -500,31 +504,32 @@ export function createMulti(ctx) {
     ctx.hideCard();
     const k = s === 1 ? 1 : 0;
     if (coop) {
-      $('nrTitle').textContent = '港灣平定';
-      $('nrScore').textContent = `${LEVELS.length} 個泊位全部清空`;
+      $('nrTitle').textContent = T('win');
+      $('nrScore').textContent = T('allClear', { n: LEVELS.length });
     } else {
-      $('nrTitle').textContent = s === null ? `${TEAM_NAME[o.winner]}獲勝` : o.winner === s ? '勝利' : '落敗';
+      $('nrTitle').textContent = s === null ? T('teamWins', { team: teamName(o.winner) }) : T(o.winner === s ? 'victory' : 'defeat');
       $('nrScore').innerHTML = `<b class="a">${teamLabel(k)} ${o.score[k]}</b> : <b class="b">${teamLabel(1 - k)} ${o.score[1 - k]}</b>`;
     }
     const names = new Map(client.world.tanks.map((t) => [t.owner, t]));
     const rows = o.stats.map(([id, k, d]) => ({ id, k, d, t: names.get(id) })).filter((x) => x.t).sort((a, b) => a.t.side - b.t.side || b.k - a.k);
-    $('nrTable').innerHTML = `<tr><th></th><th>擊毀</th><th>陣亡</th></tr>` + rows.map((x) => `<tr class="${x.id === client.id ? 'me' : ''}"><td><i class="dot ${['self', 'foe', 'ally'][x.t.team]}"></i>${esc(x.t.name)}</td><td>${x.k}</td><td>${x.d}</td></tr>`).join('');
+    $('nrTable').innerHTML = `<tr><th></th><th ${tip('kills')}>${ic('weapon')}</th><th ${tip('deaths')}>${ic('burst')}</th></tr>` + rows.map((x) => `<tr class="${x.id === client.id ? 'me' : ''}"><td><img class="tk" src="${ctx.tankURL(['player', 'foe', 'ally'][x.t.team])}" alt="">${esc(x.t.name)}</td><td>${x.k}</td><td>${x.d}</td></tr>`).join('');
     $('nrBack').disabled = r.phase !== 'lobby';
     $('netResult').hidden = false;
     audio.play(coop || (s !== null && o.winner === s) ? 'victory' : 'lose');
   }
 
-  const tag = (t) => `<b class="t${t.team}">${esc(t.owner === client.id ? '你' : t.name)}</b>`;
+  const tag = (t) => `<b class="t${t.team}">${esc(t.owner === client.id ? T('you') : t.name)}</b>`;
   function feed(ev) {
     const v = ev.tank, by = ev.by;
     if (isCoop()) {
       if (!v.owner) return;
-      if (by && by !== v && by.owner) return post(`${tag(by)}<span>誤擊</span>${tag(v)}`);
-      return post(`${tag(v)}<span>${by === v ? '自爆' : '被擊毀'}</span>`);
+      if (by && by !== v && by.owner) return post(`${tag(by)}<i class="tk" ${tip('fTeam')}>${ic('ff')}</i>${tag(v)}`);
+      if (!by || by === v) return post(`<i ${tip('fSelf')}>${ic('burst')}</i>${tag(v)}`);
+      return post(`<img class="tk" src="${ctx.tankURL(by.kind)}" alt="${esc(tankName(by.kind))}"><i ${tip('fKill')}>${ic('weapon')}</i>${tag(v)}`);
     }
-    if (!by) return post(`${tag(v)}<span>被炸毀</span>`);
-    if (by === v) return post(`${tag(v)}<span>自爆</span>`);
-    post(by.side === v.side ? `${tag(by)}<span>誤擊</span>${tag(v)}` : `${tag(by)}<span>擊毀</span>${tag(v)}`);
+    if (!by) return post(`<i ${tip('fBlown')}>${ic('mines')}</i>${tag(v)}`);
+    if (by === v) return post(`<i ${tip('fSelf')}>${ic('burst')}</i>${tag(v)}`);
+    post(`${tag(by)}<i class="${by.side === v.side ? 'tk' : ''}" ${tip(by.side === v.side ? 'fTeam' : 'fKill')}>${ic(by.side === v.side ? 'ff' : 'weapon')}</i>${tag(v)}`);
   }
 
   function post(html) {
@@ -559,19 +564,29 @@ export function createMulti(ctx) {
     w.events.length = 0;
   }
 
+  let statusKey = '';
+  function status(icon, label, n) {
+    const key = icon + label + (n ?? '');
+    if (key === statusKey) return;
+    statusKey = key;
+    $('watching').innerHTML = `${ic(icon)}${n ?? ''}`;
+    $('watching').setAttribute('aria-label', label);
+    $('watching').title = label;
+  }
+
   function coopHud(m, w) {
     $('levelNo').textContent = `${m.level + 1}`;
-    $('levelName').textContent = LEVELS[m.level].name;
+    $('levelName').textContent = levelName(m.level);
     const down = !!(w.player && !w.player.alive && !m.held);
-    $('watching').textContent = down ? '等待隊友過關' : '觀戰中';
+    status(down ? 'wait' : 'eye', T(down ? 'waitMate' : 'watching'));
     $('watching').hidden = !(stage === 'game' && (sideOf() === null || down));
     const foes = w.tanks.filter((t) => t.alive && !t.owner), left = ctx.tally(foes);
     const key = JSON.stringify(left) + document.body.className;
     if (key !== foesKey) {
       foesKey = key;
-      const sum = document.createElement('span');
+      const sum = ctx.chip('foe', foes.length, document.body.classList.contains('side') ? 26 : 30);
       sum.className = 'sum';
-      sum.textContent = `敵 ×${foes.length}`;
+      sum.setAttribute('aria-label', T('foesSum', { n: foes.length }));
       $('foes').replaceChildren(...Object.keys(left).sort(ctx.byOrder).map((k) => ctx.chip(k, left[k], 30)), sum);
       $('foes').hidden = !foes.length;
     }
@@ -585,13 +600,14 @@ export function createMulti(ctx) {
     if (!m || !w) return;
     if (m.kind === 'coop') return coopHud(m, w);
     const left = m.mode === 'rounds' ? MODES.rounds.round - Math.max(0, client.clock()) : MODES.tdm.time - Math.max(0, client.clock());
-    $('levelNo').textContent = m.overtime ? '延長' : fmt(left);
-    $('levelName').textContent = m.mode === 'rounds' ? `第 ${m.round} 回合` : '團隊死鬥';
+    $('levelNo').textContent = m.overtime ? T('otShort') : fmt(left);
+    $('levelName').innerHTML = m.mode === 'rounds' ? `${ic('flag')}${m.round}` : '';
+    $('levelName').setAttribute('aria-label', m.mode === 'rounds' ? T('roundN', { n: m.round }) : T('tdm'));
     const s = sideOf(), a = s === 1 ? 1 : 0;
-    $('watching').textContent = '觀戰中';
+    status('eye', T('watching'));
     $('watching').hidden = !(s === null && stage === 'game');
     $('score').innerHTML = `<b class="t0">${m.score[a]}</b><span>:</span><b class="t1">${m.score[1 - a]}</b>`;
-    if (s !== null) $('score').setAttribute('aria-label', `我方 ${m.score[a]} 比 對方 ${m.score[1 - a]}`);
+    if (s !== null) $('score').setAttribute('aria-label', T('scoreAria', { a: m.score[a], b: m.score[1 - a] }));
     if (m.mode === 'tdm' || !w.player) return;
     const mates = w.tanks.filter((t) => t.alive && t.side === s).length;
     audio.intensity(mates <= 1 ? 3 : 2);
@@ -636,30 +652,35 @@ export function createMulti(ctx) {
     if (stage !== 'game') return;
     const m = client.match;
     if (cardKey === 'retry') return;
-    if (client.heard && now() - client.heard > 2.5) { if (cardKey !== 'wait') { ctx.showCard('<h2>等待房主</h2>', ''); cardKey = 'wait'; } return; }
+    if (client.heard && now() - client.heard > 2.5) { if (cardKey !== 'wait') { ctx.showCard(`<h2>${T('waitHost')}</h2>`, ''); cardKey = 'wait'; } return; }
     if (cardKey === 'wait') { ctx.hideCard(); cardKey = ''; }
     if (m.over) { if (overAt && now() > overAt) result(); return; }
     if (m.held) return;
     if (client.clock() < 0.6 && cardKey !== 'done' && cardKey !== 'round') countdown();
     else if (cardKey === 'round' && client.clock() < 0) cardKey = '';
-    if (dead && cp && !cp.alive && m.kind === 'coop' && now() - dead.at > 2.2) {
-      if (cardKey !== 'gone') { ctx.hideCard(); cardKey = 'gone'; }
-    } else if (dead && cp && !cp.alive) {
-      const by = dead.by && dead.by !== cp ? `被 ${esc(dead.by.name || dead.by.type.name)} 擊毀` : '被擊毀了';
-      const rest = m.kind === 'coop' ? '等待隊友過關' : m.mode === 'tdm' ? `${Math.max(1, Math.ceil(MODES.tdm.respawn - (now() - dead.at)))} 秒後重生` : '等待這回合結束';
-      const key = by + rest;
-      if (cardKey !== key && cardKey !== 'round') { ctx.showCard(`<h2>${by}</h2><p class="count">${rest}</p>`, ''); cardKey = key; }
+    if (dead && cp && !cp.alive) {
+      const rest = m.kind === 'coop' ? T('waitMate') : m.mode === 'tdm' ? T('respawn', { n: Math.max(1, Math.ceil(MODES.tdm.respawn - (now() - dead.at))) }) : T('waitRound');
+      const left = Math.max(1, Math.ceil(MODES.tdm.respawn - (now() - dead.at)));
+      if (m.kind !== 'coop' && m.mode === 'tdm') status('respawn', rest, left); else status('wait', rest);
+      $('watching').hidden = false;
+      if (now() - dead.at > 1.6) {
+        if (cardKey !== 'gone' && cardKey !== 'round') { ctx.hideCard(); cardKey = 'gone'; }
+      } else {
+        const k = dead.by && dead.by !== cp ? dead.by : null;
+        const by = k ? `<span class="killer"><img class="tk" src="${ctx.tankURL(k.owner ? ['player', 'foe', 'ally'][k.team] : k.kind)}" alt="">${esc(k.name || tankName(k.kind))}</span>` : `<span class="killer">${ic('burst')}</span>`;
+        if (cardKey !== by && cardKey !== 'round') { ctx.showCard(`<h2 aria-label="${esc(k ? T('killedBy', { name: k.name || tankName(k.kind) }) : T('destroyed'))}">${by}</h2>`, ''); cardKey = by; }
+      }
     }
   }
 
   function openMenu() {
     const coop = isCoop();
     $('netMenu').hidden = false;
-    $('nmTitle').textContent = coop ? '暫停' : '選單';
-    $('nmResume').textContent = coop ? '繼續' : '回到對戰';
-    $('nmEnd').textContent = coop ? '結束冒險' : '結束這場';
+    $('nmTitle').textContent = T(coop ? 'pause' : 'menu');
+    $('nmResume').textContent = T(coop ? 'resume' : 'backBattle');
+    $('nmEnd').textContent = T(coop ? 'endAdventure' : 'endMatch');
     $('nmEnd').hidden = !amHost();
-    $('nmLeave').textContent = hosting ? '關閉房間' : '離開房間';
+    $('nmLeave').textContent = T(hosting ? 'closeRoom' : 'leaveRoom');
     $('nmResume').focus();
   }
 

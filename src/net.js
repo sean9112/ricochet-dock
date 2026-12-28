@@ -1,8 +1,8 @@
 import { makeCode } from './room.js';
 
 export const TRANSPORTS = {
-  host: { name: '房主當伺服器', ready: true, open: hostRoom, join: joinRoom },
-  cloud: { name: '雲端伺服器', ready: false },
+  host: { ready: true, open: hostRoom, join: joinRoom },
+  cloud: { ready: false },
 };
 
 const PREFIX = 'ricochet-dock-v1-';

@@ -9,6 +9,8 @@ export function impulse(ctx, sec, decay, rnd = Math.random) {
   for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (rnd() * 2 - 1) * (1 - i / len) ** decay; }
   return ir;
 }
+export const pan = (x, w) => Math.max(-0.8, Math.min(0.8, (x / w - 0.5) * 1.6)) || 0;
+export const pips = (n, of) => `<span class="pips">${Array.from({ length: of }, (_, i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('')}</span>`;
 export function seeded(s) {
   s = (s * 2654435761) | 0;
   return () => {

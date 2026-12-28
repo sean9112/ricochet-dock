@@ -1,5 +1,6 @@
 import { CELL, COLS, W, H, ZONES, BLAST_R, MUZZLE } from './config.js';
 import { TankSprite, LIFT, TURRET_LIFT, layer, INK, TAU } from './sprites.js';
+import { t as tr, FONT } from './i18n.js';
 import { bandOf, hintImage, EDGE, BH, WALL_Z, CRATE_Z, BZ, MX, MT, MB, lampSpots, bollardSpots, packWalls, crateImage, crateShadow, bakeGround, caustics, seaGradient, boatImage, buoyImage, shipImage, koiImage, sparkleImage, mineImage, bulletImage, fxTextures } from './bake.js';
 import { Effects, teamColor, hexNum } from './effects.js';
 
@@ -308,7 +309,7 @@ export class Stage extends P.Scene {
     this.objs.push(box, shadow);
     let label = null;
     if (this.labels && t.name && t !== this.world.player) {
-      label = this.add.text(0, 0, t.name, { fontFamily: '"Noto Sans TC", sans-serif', fontStyle: '900', fontSize: '11px', color: LABEL[t.team] || '#ffffff', stroke: INK, strokeThickness: 3.5 }).setOrigin(0.5, 1).setResolution(Math.min(4, this.px * 1.2)).setDepth(3050);
+      label = this.add.text(0, 0, t.name, { fontFamily: FONT, fontStyle: '900', fontSize: '11px', color: LABEL[t.team] || '#ffffff', stroke: INK, strokeThickness: 3.5 }).setOrigin(0.5, 1).setResolution(Math.min(4, this.px * 1.2)).setDepth(3050);
       this.objs.push(label);
     }
     this.tankViews.set(t, { box, masks, hull, top, tMasks, turret, shadow, tag, label });
@@ -432,7 +433,7 @@ export class Stage extends P.Scene {
       for (const m of v.tMasks) m.setRotation(t.turret);
       v.turret.setRotation(t.turret);
       v.shadow.setPosition(t.x + sx * 0.45, t.y + sy * 0.45).setRotation(t.hull).setAlpha(z.shadowA * 0.9 * vis).setVisible(vis > 0.01);
-      if (v.label) { if (v.away !== !!t.away) { v.away = !!t.away; v.label.setText(t.away ? `${t.name}（電腦）` : t.name); } v.label.setPosition(t.x, t.y - 24); v.label.setVisible(vis > 0.01); }
+      if (v.label) { if (v.away !== !!t.away) { v.away = !!t.away; v.label.setText(t.away ? tr('botTag', { name: t.name }) : t.name); } v.label.setPosition(t.x, t.y - 24); v.label.setVisible(vis > 0.01); }
     }
     for (const t of w.tanks) if (!this.tankViews.has(t)) this.tankView(t);
 

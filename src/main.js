@@ -2,14 +2,18 @@ import { TYPES, ORDER, STEP, START_LIVES, BONUS_EVERY, SPEED, W, H } from './con
 import { LEVELS, ZONE_OF, ZONE_RANGE, CHECK } from './levels.js';
 import { World } from './world.js';
 import { Stage } from './stage.js';
-import { HINT_TEXT } from './bake.js';
+import { hintText } from './bake.js';
 import { createInput } from './input.js';
 import { audio } from './audio.js';
 import { portrait } from './sprites.js';
-import { seeded } from './util.js';
+import { seeded, pan, pips } from './util.js';
+import { ic } from './icons.js';
 import { createMulti } from './multi.js';
+import { t, localize, FONT_URL, FONT_FAMILY, tankName, levelName, zoneName } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
+localize();
+$('fontCss').href = FONT_URL;
 const body = document.body, root = document.documentElement, host = $('stage');
 let view = null, input = null, game = null, dpr = 1;
 const TOTAL = LEVELS.length;
@@ -101,7 +105,7 @@ function newDemo() {
 
 function goTitle() {
   setMode('title');
-  $('btnStart').textContent = save.run ? `繼續第 ${save.run.level + 1} 關` : '開始遊戲';
+  $('btnStart').textContent = save.run ? t('continueAt', { n: save.run.level + 1 }) : t('start');
   goLobby();
 }
 
@@ -141,8 +145,8 @@ function beginLevel(retry = false) {
   meet(kinds);
   const el = $('card');
   el.className = '';
-  el.innerHTML = `<p class="no">第 ${n + 1} 關</p><h2>${lv.name}</h2><div class="chips"></div>`
-    + (retry ? `<p class="count">剩下 ${run.lives} 台戰車</p>` : '');
+  el.innerHTML = `<p class="no">${t('levelN', { n: n + 1 })}</p><h2>${levelName(n)}</h2><div class="chips"></div>`
+    + (retry ? `<p class="count">${t('livesLeft', { n: run.lives })}</p>` : '');
   for (const k of kinds) el.querySelector('.chips').append(chip(k, counts[k], 36));
   el.hidden = false;
   el.classList.add('skip');
@@ -168,7 +172,7 @@ function showCard(html, cls = '') {
 
 function goCount() {
   const c = document.querySelector('#card .count');
-  if (c && !c.dataset.go) { c.dataset.go = '1'; c.textContent = '開火！'; }
+  if (c && !c.dataset.go) { c.dataset.go = '1'; c.textContent = t('fire'); }
 }
 $('card').addEventListener('click', () => {
   if (mode === 'play' && phase === 'intro' && timer > 0.6) { timer = 0.6; goCount(); }
@@ -196,12 +200,12 @@ function levelClear() {
   world.mines.length = 0;
   const n = run.level, bonus = (n + 1) % BONUS_EVERY === 0 && n < TOTAL - 1;
   if (bonus) run.lives++;
-  const t = run.time, best = save.best[n];
-  if (!best || t < best) save.best[n] = Math.round(t * 10) / 10;
+  const time = run.time, best = save.best[n];
+  if (!best || time < best) save.best[n] = Math.round(time * 10) / 10;
   store();
   unlock(n + 1);
   const acc = run.shots ? Math.round((run.hits / run.shots) * 100) : 0;
-  showCard(`<p class="no">第 ${n + 1} 關</p><h2>清空泊位</h2><div class="chips"><span>⏱ ${t.toFixed(1)} 秒</span><span>命中率 ${acc}%</span></div>${bonus ? '<p class="new">獲得一台備用戰車</p>' : ''}`, 'big');
+  showCard(`<p class="no">${t('levelN', { n: n + 1 })}</p><h2>${t('clear')}</h2><div class="chips"><span>⏱ ${t('secs', { s: time.toFixed(1) })}</span><span>${t('accuracy', { n: acc })}</span></div>${bonus ? `<p class="new">${t('spare')}</p>` : ''}`, 'big');
   audio.stopSong(0.5);
   audio.play('clear');
   if (bonus) audio.play('bonus');
@@ -212,7 +216,7 @@ function advance() {
     if (run.level + 1 >= TOTAL) {
       save.run = null; store();
       audio.play('victory');
-      return finish('港灣平定', `三十個泊位全部清空，總共擊毀 ${run.kills} 台戰車。`, [], '從第 1 關再玩一次', () => startRun(0));
+      return finish(t('win'), t('winText', { n: run.kills }), [], t('again1'), () => startRun(0));
     }
     run.level++;
     run.dead = new Set();
@@ -222,7 +226,7 @@ function advance() {
   const lv = run.level, cp = CHECK(lv);
   save.run = { level: cp, lives: START_LIVES };
   store();
-  finish('戰車全毀', `撐到第 ${lv + 1} 關「${LEVELS[lv].name}」。`, [['擊毀', run.kills], ['抵達', `${lv + 1} 關`], ['陣亡', run.deaths]], `從第 ${cp + 1} 關再來`, () => startRun(cp));
+  finish(t('over'), t('overText', { n: lv + 1, name: levelName(lv) }), [['weapon', t('kills'), run.kills], ['flag', t('reached'), lv + 1], ['burst', t('deaths'), run.deaths]], t('retryFrom', { n: cp + 1 }), () => startRun(cp));
 }
 
 let again = null, resultAt = 0;
@@ -230,13 +234,13 @@ function finish(title, text, stats, label, action) {
   hideCard();
   $('resTitle').textContent = title;
   $('resText').textContent = text;
-  $('resStats').innerHTML = stats.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  $('resStats').innerHTML = stats.map(([i, k, v]) => `<div title="${k}"><dt aria-label="${k}">${ic(i)}</dt><dd>${v}</dd></div>`).join('');
   $('btnAgain').textContent = label;
   again = action;
   setMode('result');
 }
 
-const iconCache = {};
+const iconCache = {}, tankURLs = {};
 function icon(kind, size) {
   const key = kind + size;
   if (!iconCache[key]) iconCache[key] = portrait(kind, size);
@@ -261,18 +265,17 @@ function hud(force) {
   if (key === hudKey && !force) return;
   hudKey = key;
   $('levelNo').textContent = `${run.level + 1}`;
-  $('levelName').textContent = LEVELS[run.level].name;
+  $('levelName').textContent = levelName(run.level);
   const lives = $('lives');
   lives.replaceChildren(chip('player', run.lives, body.classList.contains('side') ? 26 : 30));
-  lives.setAttribute('aria-label', `剩餘戰車 ${run.lives} 台`);
-  const total = document.createElement('span');
+  lives.setAttribute('aria-label', t('livesAria', { n: run.lives }));
+  const total = chip('foe', sum, body.classList.contains('side') ? 26 : 30);
   total.className = 'sum';
-  total.textContent = `敵 ×${sum}`;
+  total.setAttribute('aria-label', t('foesSum', { n: sum }));
   $('foes').replaceChildren(...Object.keys(left).sort(byOrder).map((k) => chip(k, left[k], 30)), total);
   $('foes').hidden = !sum;
 }
 
-const pan = (x) => Math.max(-0.8, Math.min(0.8, (x / W - 0.5) * 1.6)) || 0;
 function burners(w) {
   if (!w) return [];
   const p = w.player, out = [];
@@ -280,7 +283,7 @@ function burners(w) {
     if (!b.alive || b.ghost || b.look !== 'rocket') continue;
     const d = p ? Math.hypot(b.x - p.x, b.y - p.y) : 400;
     const toward = p ? -((p.x - b.x) * b.dx + (p.y - b.y) * b.dy) / (d || 1) : 0;
-    out.push([b, pan(b.x), Math.max(0.35, 1 - d / 800), 1 - toward * 0.06]);
+    out.push([b, pan(b.x, W), Math.max(0.35, 1 - d / 800), 1 - toward * 0.06]);
   }
   return out;
 }
@@ -289,7 +292,7 @@ function events(w, quiet) {
   for (const ev of w.events) {
     view.handle(ev);
     if (quiet) continue;
-    const pp = ev.x === undefined ? 0 : pan(ev.x);
+    const pp = ev.x === undefined ? 0 : pan(ev.x, W);
     const near = p && ev.x !== undefined ? Math.max(0.45, 1 - Math.hypot(ev.x - p.x, ev.y - p.y) / 900) : 1;
     switch (ev.e) {
       case 'fire':
@@ -364,7 +367,7 @@ function tick(dt) {
       run.lives--; run.deaths++;
       audio.stopSong(0.4);
       audio.play('lose');
-      if (run.lives > 0) showCard(`<h2>被擊毀了</h2><p class="count">剩下 ${run.lives} 台戰車</p>`);
+      if (run.lives > 0) showCard(`<h2>${t('destroyed')}</h2><p class="count">${t('livesLeft', { n: run.lives })}</p>`);
     } else if (!world.enemies.length) levelClear();
     else {
       audio.intensity(world.enemies.length === 1 ? 3 : 2);
@@ -452,8 +455,8 @@ function syncFull() {
   const b = $('btnFull');
   b.hidden = !canFull || standalone();
   b.setAttribute('aria-pressed', String(!!fullEl()));
-  b.setAttribute('aria-label', fullEl() ? '離開全螢幕' : '全螢幕');
-  b.title = fullEl() ? '離開全螢幕' : '全螢幕';
+  b.setAttribute('aria-label', t(fullEl() ? 'fullExit' : 'full'));
+  b.title = t(fullEl() ? 'fullExit' : 'full');
 }
 async function toggleFull() {
   if (fullBusy) return;
@@ -497,18 +500,17 @@ function toggleMute() {
   store();
   $('btnSound').classList.toggle('muted', save.muted);
 }
-const CTRL = { tap: '點擊', tri: '三指', twin: '雙搖桿' };
-const TOGGLE = { sfx: '音效', music: '音樂', guide: '彈道線' };
+const CTRL = { tap: 'ctrlTap', tri: 'ctrlTri', twin: 'ctrlTwin' };
 function syncToggles() {
   for (const b of document.querySelectorAll('[data-set]')) {
     const k = b.dataset.set;
-    if (k === 'ctrl') { b.innerHTML = `操作<small>${CTRL[save.ctrl]}</small>`; continue; }
+    if (k === 'ctrl') { b.innerHTML = `<small>${t('ctrl')}</small>${t(CTRL[save.ctrl])}`; continue; }
     b.setAttribute('aria-pressed', String(save[k]));
-    b.innerHTML = `${TOGGLE[k]}<small>${save[k] ? '開' : '關'}</small>`;
+    b.textContent = t(k);
   }
   if (input) input.ctrl = save.ctrl;
   document.body.dataset.ctrl = save.ctrl;
-  $('ctrlTip').querySelector('b').textContent = CTRL[save.ctrl];
+  $('ctrlTip').innerHTML = t('ctrlTip', { mode: `<b>${t(CTRL[save.ctrl])}</b>` });
   audio.sfx = save.sfx;
   audio.music = save.music;
 }
@@ -548,10 +550,9 @@ on('ctrlTip', () => { $('settings').hidden = false; });
 on('btnStart', () => { const r = save.run; if (r) startRun(r.level, r.lives); else startRun(0); });
 on('btnLevels', () => {
   const max = unlocked(), cur = save.run ? save.run.level : -1;
-  const zones = ['白晝', '黃昏', '夜晚'];
-  $('levelGrid').innerHTML = zones.map((z, k) => { const [a, b] = ZONE_RANGE[k]; return `<h3>${z}　${a + 1}–${b}</h3><div class="grid">${LEVELS.slice(a, b).map((l, j) => {
+  $('levelGrid').innerHTML = ZONE_RANGE.map(([a, b], k) => { return `<h3>${zoneName(k)}　${a + 1}–${b}</h3><div class="grid z${k}">${LEVELS.slice(a, b).map((l, j) => {
     const i = a + j, seen = i <= max, open = seen && (CHECK(i) === i || location.hash === '#all'), best = save.best[i];
-    return `<button type="button" data-n="${i}" class="${[i === cur ? 'now' : '', CHECK(i) === i ? 'cp' : '', seen && !open ? 'past' : ''].join(' ').trim()}" ${open ? '' : 'disabled'}><b>${i + 1}</b>${seen ? l.name : '未解鎖'}<small>${best ? `最佳 ${best} 秒` : seen ? '尚未通過' : '　'}</small></button>`;
+    return `<button type="button" data-n="${i}" class="${[i === cur ? 'now' : '', CHECK(i) === i ? 'cp' : '', seen && !open ? 'past' : ''].join(' ').trim()}" ${open ? '' : 'disabled'}><b>${i + 1}</b>${seen ? levelName(i) : t('locked')}<small>${best ? t('best', { s: best }) : seen ? t('notCleared') : '　'}</small></button>`;
   }).join('')}</div>`; }).join('');
   $('adventure').hidden = true;
   $('levels').hidden = false;
@@ -562,22 +563,21 @@ $('levelGrid').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (b && !b.disabled) { audio.unlock(); audio.play('click'); startRun(Number(b.dataset.n)); }
 });
-const MOVE = { [SPEED.fixed]: '固定', [SPEED.slow]: '緩慢', [SPEED.fast]: '快速' };
-const pips = (n, of) => `<span class="pips">${Array.from({ length: of }, (_, i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('')}</span>`;
+const MOVE = { [SPEED.fixed]: 'fixed', [SPEED.slow]: 'slow', [SPEED.fast]: 'fast' };
 on('btnCodex', () => {
   const list = $('codexList'), all = location.hash === '#all';
   const known = (k) => k === 'player' || all || save.seen.includes(k);
   list.replaceChildren();
   for (const k of ['player', ...ORDER]) {
-    const t = TYPES[k], wp = t.gun, li = document.createElement('li'), d = document.createElement('div');
+    const ty = TYPES[k], wp = ty.gun, li = document.createElement('li'), d = document.createElement('div');
     if (known(k)) {
-      d.innerHTML = `<b>${t.name}${t.stealth ? '<em>隱形</em>' : ''}</b><dl>`
-        + `<dt>移動</dt><dd>${pips(Object.values(SPEED).indexOf(t.speed), 2)}<small>${MOVE[t.speed]}</small></dd>`
-        + `<dt>彈速</dt><dd>${pips(wp.speed >= 400 ? 2 : 1, 2)}<small>${wp.look === 'rocket' ? '火箭' : '砲彈'}</small></dd>`
-        + `<dt>彈數</dt><dd>${pips(t.max, 5)}</dd>`
-        + `<dt>反彈</dt><dd>${pips(wp.bounces, 2)}</dd>`
-        + `<dt>地雷</dt><dd>${pips(t.mines, 5)}</dd></dl>`;
-    } else { li.className = 'locked'; d.innerHTML = '<b>？？？</b>'; }
+      d.innerHTML = `<b>${tankName(k)}${ty.stealth ? `<em>${t('stealth')}</em>` : ''}</b><dl>`
+        + `<dt title="${t('move')}">${ic('speed')}</dt><dd>${pips(Object.values(SPEED).indexOf(ty.speed), 2)}<small>${t(MOVE[ty.speed])}</small></dd>`
+        + `<dt title="${t('shot')}">${ic('weapon')}</dt><dd>${pips(wp.speed >= 400 ? 2 : 1, 2)}<small>${t(wp.look === 'rocket' ? 'rocket' : 'shell')}</small></dd>`
+        + `<dt title="${t('ammo')}">${ic('max')}</dt><dd>${pips(ty.max, 5)}</dd>`
+        + `<dt title="${t('bounce')}">${ic('bounces')}</dt><dd>${pips(wp.bounces, 2)}</dd>`
+        + `<dt title="${t('mines')}">${ic('mines')}</dt><dd>${pips(ty.mines, 5)}</dd></dl>`;
+    } else { li.className = 'locked'; d.innerHTML = `<b>${t('unknown')}</b>`; }
     li.append(icon(k, 72), d);
     list.append(li);
   }
@@ -591,6 +591,7 @@ const multi = createMulti({
   get view() { return view; }, get input() { return input; }, get mode() { return mode; },
   setMode, layout, showCard, hideCard, goTitle, goLobby, aimPoint, on, chip, tally, byOrder, setLayers, unlock, meet,
   reach: () => unlocked(),
+  tankURL: (k) => (tankURLs[k] ||= portrait(k, 30).toDataURL()),
 });
 
 audio.muted = save.muted;
@@ -663,7 +664,7 @@ audio.prepare();
 
 let fontsReady = false;
 const fontWait = document.fonts
-  ? Promise.all(['900 40px "Noto Sans TC"'].map((f) => document.fonts.load(f, HINT_TEXT))).then(() => { fontsReady = true; }, () => {})
+  ? document.fonts.load(`900 40px "${FONT_FAMILY}"`, hintText()).then(() => { fontsReady = true; }, () => {})
   : Promise.resolve();
 function makeGame(ready) {
   const { cw, ch } = size();

@@ -64,7 +64,7 @@ for (const a of ARENAS) {
   const empty = s.slots.indexOf(null);
   assert.equal(r.apply('u3', { type: 'bot', slot: empty, on: true }), false, '只有房主能加電腦');
   assert.ok(r.apply('u0', { type: 'bot', slot: empty, on: true }));
-  assert.equal(s.slots[empty].name, '電腦 1');
+  assert.equal(s.slots[empty].id, 'bot-1');
   assert.equal(r.apply('u0', { type: 'bot', slot: empty, on: true }), false, '有人的位子不能加電腦');
   assert.equal(r.apply('u0', { type: 'bot', slot: 0, on: false }), false, '不能把真人移除');
 

@@ -1,6 +1,7 @@
 import { CELL, COLS, ROWS, W, H } from './config.js';
 import { WALL, WATER, FLOOR, VOID } from './world.js';
 import { layer, random, rr, disc, poly, soft, alpha, mix, drawContainer, drawCrate, TAU, INK } from './sprites.js';
+import { t as tr, FONT } from './i18n.js';
 
 export const EDGE = 18, BH = 10, WALL_Z = 18, CRATE_Z = 14, BZ = 9;
 export const MX = EDGE + 6, MT = EDGE + BH + 26, MB = EDGE + 8;
@@ -281,20 +282,22 @@ function paintBand(g, world, skin) {
 }
 
 const HINTS = {
-  mouse: [[['W', 'A', 'S', 'D'], '移動'], [['滑鼠'], '瞄準'], [['左鍵', '空白鍵'], '射擊'], [['右鍵', 'Shift'], '地雷'], [['P'], '暫停'], [['F'], '全螢幕']],
-  touch: [[['左下拖曳'], '移動'], [['點一下'], '射擊'], [['按住'], '瞄準'], [['地雷鈕'], '地雷']],
-  tri: [[['左下拖曳'], '移動'], [['右下拖曳'], '瞄準'], [['上半部點擊'], '射擊'], [['地雷鈕'], '地雷']],
-  twin: [[['左半邊拖曳'], '移動'], [['右半邊拖曳'], '瞄準'], [['放開'], '射擊'], [['地雷鈕'], '地雷']],
+  mouse: [[['W', 'A', 'S', 'D'], 'hMove'], [['kMouse'], 'hAim'], [['kLClick', 'kSpace'], 'hFire'], [['kRClick', 'Shift'], 'hMine'], [['P'], 'hPause'], [['F'], 'hFull']],
+  touch: [[['kDragBL'], 'hMove'], [['kTap'], 'hFire'], [['kHold'], 'hAim'], [['kMineBtn'], 'hMine']],
+  tri: [[['kDragBL'], 'hMove'], [['kDragBR'], 'hAim'], [['kTapTop'], 'hFire'], [['kMineBtn'], 'hMine']],
+  twin: [[['kDragL'], 'hMove'], [['kDragR'], 'hAim'], [['kRelease'], 'hFire'], [['kMineBtn'], 'hMine']],
 };
-export const HINT_TEXT = [...new Set(JSON.stringify(HINTS).replace(/[\x00-\x7f]/g, ''))].join('') + '／WASDPF';
+const word = (k) => (/^[a-z][A-Z]/.test(k) ? tr(k) : k);
+const hints = (kind) => (HINTS[kind] || HINTS.mouse).map(([caps, label]) => [caps.map(word), tr(label)]);
+export const hintText = () => [...new Set(Object.keys(HINTS).flatMap(hints).flat(2).join(''))].join('') + '／';
 
 export function hintImage(kind, band, px) {
   const { w, h } = band, m = 10;
   const [img, g] = layer(w, h, px);
-  const F = '"Noto Sans TC", "PingFang TC", sans-serif';
+  const F = FONT;
   g.fillStyle = INK; rr(g, m, m + 4, w - m * 2, h - m * 2 - 4, 16); g.fill();
-  g.fillStyle = '#fffdf6'; g.strokeStyle = INK; g.lineWidth = 3; rr(g, m, m, w - m * 2, h - m * 2 - 4, 16); g.fill(); g.stroke();
-  const items = HINTS[kind] || HINTS.mouse;
+  g.fillStyle = '#eff7f6'; g.strokeStyle = INK; g.lineWidth = 3; rr(g, m, m, w - m * 2, h - m * 2 - 4, 16); g.fill(); g.stroke();
+  const items = hints(kind);
   const cols = items.length > 4 ? 3 : Math.min(2, items.length), rows = Math.ceil(items.length / cols);
   const cellW = (w - m * 2 - 16) / cols, cellH = (h - m * 2 - 12) / rows;
   const capW = (t, fs) => { g.font = `900 ${fs}px ${F}`; return Math.max(fs * 1.55, g.measureText(t).width + fs * 0.9); };
@@ -305,9 +308,10 @@ export function hintImage(kind, band, px) {
   while (fs > 10 && (items.some((it) => need(it, fs) > cellW - 14) || fs * 1.8 > cellH)) fs -= 1;
   const cap = (x, y, t) => {
     const cw = capW(t, fs), ch = fs * 1.5;
-    g.fillStyle = INK; rr(g, x, y - ch / 2 + 3, cw, ch, 7); g.fill();
-    g.fillStyle = '#ffd66b'; g.strokeStyle = INK; g.lineWidth = 2.5; rr(g, x, y - ch / 2, cw, ch, 7); g.fill(); g.stroke();
-    g.fillStyle = INK; g.font = `900 ${fs}px ${F}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, x + cw / 2, y + 1);
+    g.fillStyle = '#9aa3c4'; rr(g, x, y - ch / 2 + 3, cw, ch, 7); g.fill();
+    g.fillStyle = INK; rr(g, x, y - ch / 2, cw, ch, 7); g.fill();
+    g.font = `900 ${fs}px ${F}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#ffffff'; g.fillText(t, x + cw / 2, y + 1);
     return cw;
   };
   const row = (caps, x, y) => caps.forEach((t, i) => {
@@ -546,4 +550,37 @@ export function fxTextures() {
   sh.fillStyle = '#000'; rr(sh, 2, 2, 60, 48, 12); sh.fill();
   out.tankShadow = shadow;
   return out;
+}
+
+export function mapThumb(map, zone, k = 5) {
+  const rows = map.filter((r) => !/^_+$/.test(r)), w = rows[0].length, h = rows.length, pad = 3;
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = (w * k + pad * 2) * 2; c.height = (h * k + pad * 2) * 2;
+  g.scale(2, 2);
+  g.fillStyle = zone.curb[1]; rr(g, 0, 0, w * k + pad * 2, h * k + pad * 2, 4); g.fill();
+  g.fillStyle = zone.floor[1]; g.fillRect(pad, pad, w * k, h * k);
+  g.translate(pad, pad);
+  let box = 0;
+  rows.forEach((row, y) => {
+    for (let x = 0; x < w; x++) {
+      const ch = row[x];
+      if (ch === '~') { g.fillStyle = zone.water[1]; g.fillRect(x * k, y * k, k, k); }
+      else if (ch === 'x') { g.fillStyle = zone.wood[2]; rr(g, x * k + 0.5, y * k + 0.5, k - 1, k - 1, 1); g.fill(); }
+      else if (ch === '#') {
+        let e = x; while (row[e + 1] === '#') e++;
+        g.fillStyle = INK; rr(g, x * k, y * k, (e - x + 1) * k, k, 1.2); g.fill();
+        g.fillStyle = zone.boxes[box++ % zone.boxes.length]; rr(g, x * k + 0.8, y * k + 0.8, (e - x + 1) * k - 1.6, k - 1.6, 0.8); g.fill();
+        x = e;
+      }
+    }
+  });
+  rows.forEach((row, y) => {
+    for (let x = 0; x < w; x++) {
+      const ch = row[x], col = ch === 'a' || ch === 'P' ? '#3d8bfd' : ch === 'Q' ? '#3dbb6a' : ch === 'b' || /[1-9]/.test(ch) ? '#ff5f6d' : null;
+      if (!col) continue;
+      g.fillStyle = INK; disc(g, (x + 0.5) * k, (y + 0.5) * k, k * 0.62);
+      g.fillStyle = col; disc(g, (x + 0.5) * k, (y + 0.5) * k, k * 0.42);
+    }
+  });
+  return c;
 }
