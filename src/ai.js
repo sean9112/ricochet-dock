@@ -128,7 +128,7 @@ function judge(w, t, ang, tgt, wp, lead, slack = 0) {
   for (let k = 0; k < segs.length; k++) {
     const s = segs[k];
     for (const o of w.tanks) {
-      if (!o.alive || o === tgt || o.team !== t.team || (o === t && k === 0)) continue;
+      if (!w.friendlyFire || !o.alive || o === tgt || o.team !== t.team || (o === t && k === 0)) continue;
       for (const T of [0, 0.4, 0.8]) {
         const ox = o.x + o.vx * T, oy = o.y + o.vy * T;
         const q = Math.max(0, Math.min(s.d, (ox - s.x) * s.dx + (oy - s.y) * s.dy));
@@ -159,7 +159,7 @@ function watch(w, t) {
   }
   if (b.dodge) return;
   for (const s of w.bullets) {
-    if (s.owner === t && !s.bounced) continue;
+    if ((s.owner === t && !s.bounced) || (!w.friendlyFire && s.team === t.team)) continue;
     const rx = t.x - s.x, ry = t.y - s.y, along = rx * s.dx + ry * s.dy;
     if (along < 0 || along > s.speed * 0.7) continue;
     const side = rx * -s.dy + ry * s.dx;

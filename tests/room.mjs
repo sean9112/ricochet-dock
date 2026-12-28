@@ -5,6 +5,7 @@ import { Room, SEATS, BENCH, makeCode, validCode } from '../src/room.js';
 import { World } from '../src/world.js';
 import { CELL, COLS, ROWS, TYPES, BLAST_R, customTank } from '../src/config.js';
 import { seeded } from '../src/util.js';
+import { updateAI } from '../src/ai.js';
 
 assert.equal(new Set(ARENAS.map((a) => a.id)).size, ARENAS.length, '地圖 id 重複');
 for (const a of ARENAS) {
@@ -111,7 +112,7 @@ const runner = (m) => (sec) => { for (let i = 0; i < sec * 120; i++) { m.step(1 
 
 {
   const m = new Match(open, duo(), { rng: seeded(4), rules: { delay: 0 } }), w = m.world, [a, a2, b] = w.tanks, run = runner(m);
-  assert.equal(m.rules.time, 360, '團隊死鬥 6 分鐘');
+  assert.equal(m.rules.time, 300, '團隊死鬥 5 分鐘');
   a.cool = a2.cool = 0;
   a.x = a2.x = 60; a.y = 60; a2.y = 110;
   m.control('p0', { x: 0, y: 0, aim: Math.PI / 2, fire: true, seq: 5 });
@@ -246,6 +247,35 @@ const runner = (m) => (sec) => { for (let i = 0; i < sec * 120; i++) { m.step(1 
   const x0 = d.x;
   for (let i = 0; i < 60; i++) big.step(1 / 120);
   assert.ok(Math.abs(d.x - x0 - 100) < 3, `超快每秒 200（半秒走了 ${(d.x - x0).toFixed(1)}）`);
+}
+
+for (const ff of [false, true]) {
+  const roster = [{ id: 'x', name: 'x', team: 0, bot: true }, { id: 'y', name: 'y', team: 0, bot: true }, { id: 'z', name: 'z', team: 1, bot: true }];
+  const m = new Match(open, roster, { rng: seeded(21), rules: { delay: 0, ff }, tank: { speed: 'turbo', weapon: 'shell', max: 1, bounces: 1, mines: 0 } });
+  const w = m.world, [x, y, z] = w.tanks;
+  Object.assign(x, { x: 400, y: 260 }); Object.assign(y, { x: 100, y: 260 }); Object.assign(z, { x: 800, y: 40 });
+  const shot = (owner, bounced) => ({ id: 900, x: 300, y: 260, dx: 1, dy: 0, speed: 245, r: 4, bounces: 0, look: 'shell', owner, team: owner.team, age: 0, bounced, alive: true });
+  for (const [b, what] of [[shot(y, false), '隊友的子彈'], [shot(x, true), '自己反彈回來的子彈']]) {
+    w.bullets = [b];
+    x.brain.think = 0; x.brain.dodge = null;
+    updateAI(w, x, 1 / 120);
+    if (ff) assert.ok(x.brain.dodge && !x.brain.dodge.idle, `友傷開啟時要躲${what}`);
+    else assert.equal(x.brain.dodge, null, `友傷關閉時不用躲${what}`);
+  }
+}
+{
+  const shots = {};
+  for (const ff of [false, true]) {
+    let n = 0;
+    for (const a of ARENAS) {
+      const roster = Array.from({ length: 10 }, (_, i) => ({ id: 'b' + i, name: 'b', team: i < 5 ? 0 : 1, bot: true }));
+      const m = new Match(a, roster, { rng: seeded(31), rules: { delay: 0, ff } });
+      for (let i = 0; i < 120 * 30; i++) { m.step(1 / 120); n += m.world.events.filter((e) => e.e === 'fire').length; m.world.events.length = 0; }
+    }
+    shots[ff] = n;
+  }
+  assert.ok(shots[false] > shots[true], `友傷關閉時隊友擋在中間也能開火（關 ${shots[false]} 發、開 ${shots[true]} 發）`);
+  console.log(`5v5 電腦 30 秒開火數：友傷關 ${shots[false]}、友傷開 ${shots[true]}`);
 }
 
 const N = Number(process.argv[2] || 2);
