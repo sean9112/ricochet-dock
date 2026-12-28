@@ -1,6 +1,6 @@
 {
-  "name": "跳彈碼頭 · Ricochet Dock",
-  "short_name": "跳彈碼頭",
+  "name": "Ricochet Dock",
+  "short_name": "Ricochet Dock",
   "description": "俯視角坦克射擊。子彈會在貨櫃之間反彈，算好角度從掩體後方出手。",
   "lang": "zh-Hant-TW",
   "start_url": "./",

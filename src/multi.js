@@ -298,7 +298,7 @@ export function createMulti(ctx) {
   async function share() {
     const url = location.origin + location.pathname + '#room=' + code;
     try {
-      if (navigator.share && matchMedia('(pointer: coarse)').matches) { await navigator.share({ title: '跳彈碼頭', text: `房號 ${code}`, url }); return; }
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) { await navigator.share({ title: 'Ricochet Dock', text: `房號 ${code}`, url }); return; }
       await navigator.clipboard.writeText(url);
       $('lbShare').textContent = '已複製連結';
       setTimeout(() => { $('lbShare').textContent = '邀請'; }, 1600);
