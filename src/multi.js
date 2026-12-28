@@ -561,7 +561,9 @@ export function createMulti(ctx) {
   function coopHud(m, w) {
     $('levelNo').textContent = `${m.level + 1}`;
     $('levelName').textContent = LEVELS[m.level].name;
-    $('watching').hidden = !(sideOf() === null && stage === 'game');
+    const down = !!(w.player && !w.player.alive && !m.held);
+    $('watching').textContent = down ? '等待隊友過關' : '觀戰中';
+    $('watching').hidden = !(stage === 'game' && (sideOf() === null || down));
     const foes = w.tanks.filter((t) => t.alive && !t.owner), left = ctx.tally(foes);
     const key = JSON.stringify(left) + document.body.className;
     if (key !== foesKey) {
@@ -585,6 +587,7 @@ export function createMulti(ctx) {
     $('levelNo').textContent = m.overtime ? '延長' : fmt(left);
     $('levelName').textContent = m.mode === 'rounds' ? `第 ${m.round} 回合` : '團隊死鬥';
     const s = sideOf(), a = s === 1 ? 1 : 0;
+    $('watching').textContent = '觀戰中';
     $('watching').hidden = !(s === null && stage === 'game');
     $('score').innerHTML = `<b class="t0">${m.score[a]}</b><span>:</span><b class="t1">${m.score[1 - a]}</b>`;
     if (s !== null) $('score').setAttribute('aria-label', `我方 ${m.score[a]} 比 對方 ${m.score[1 - a]}`);
@@ -638,8 +641,10 @@ export function createMulti(ctx) {
     if (m.held) return;
     if (client.clock() < 0.6 && cardKey !== 'done' && cardKey !== 'round') countdown();
     else if (cardKey === 'round' && client.clock() < 0) cardKey = '';
-    if (dead && cp && !cp.alive) {
-      const by = dead.by && dead.by !== cp ? `被 ${esc(dead.by.name || '電腦')} 擊毀` : '被擊毀了';
+    if (dead && cp && !cp.alive && m.kind === 'coop' && now() - dead.at > 2.2) {
+      if (cardKey !== 'gone') { ctx.hideCard(); cardKey = 'gone'; }
+    } else if (dead && cp && !cp.alive) {
+      const by = dead.by && dead.by !== cp ? `被 ${esc(dead.by.name || dead.by.type.name)} 擊毀` : '被擊毀了';
       const rest = m.kind === 'coop' ? '等待隊友過關' : m.mode === 'tdm' ? `${Math.max(1, Math.ceil(MODES.tdm.respawn - (now() - dead.at)))} 秒後重生` : '等待這回合結束';
       const key = by + rest;
       if (cardKey !== key && cardKey !== 'round') { ctx.showCard(`<h2>${by}</h2><p class="count">${rest}</p>`, ''); cardKey = key; }
