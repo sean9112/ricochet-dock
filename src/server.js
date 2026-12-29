@@ -55,7 +55,7 @@ export class Server {
   gone(id) {
     const seat = this.room.find(id);
     if (!seat) return;
-    if (this.match && !this.match.over && seat.list === this.room.state.slots) { this.match.drop(id); this.away.add(id); }
+    if (this.match && !this.match.over && seat.list === this.room.state.slots) { this.match.setAway(id, true); this.away.add(id); }
     else this.room.apply(id, { type: 'leave' });
     this.dirty = true;
   }
@@ -84,7 +84,7 @@ export class Server {
       case 'in':
         if (this.match && msg.w === this.wid) { this.match.report(L.id, msg); this.drainWorld(this.match.world, this.simT); }
         break;
-      case 'leave': this.links.delete(cid); this.gone(L.id); break;
+      case 'leave': this.disconnect(cid); break;
     }
   }
 
@@ -95,11 +95,11 @@ export class Server {
     const old = this.linkOf(id);
     if (old && old !== L) { this.out([old.cid], { t: 'bye', why: 'replaced' }); this.links.delete(old.cid); }
     if (this.room.find(id)) {
-      if (this.match && this.away.has(id)) { this.match.back(id); this.away.delete(id); }
+      if (this.match && this.away.has(id)) { this.match.setAway(id, false); this.away.delete(id); }
     } else if (!this.room.apply(id, { type: 'join', name: msg.name, reach: msg.reach })) return this.out([L.cid], { t: 'bye', why: 'full' });
     L.id = id;
     L.ack = -1;
-    this.out([L.cid], { t: 'welcome', you: id, code: this.code, net: this.room.state.net, proto: PROTO });
+    this.out([L.cid], { t: 'welcome' });
     this.dirty = true;
     if (this.match) this.out([L.cid], this.worldMsg());
   }
@@ -166,7 +166,7 @@ export class Server {
       case 'fire': return bulletCode(ev.b, at);
       case 'end': case 'pop': return ['x', ev.id, ev.e, r1(ev.x), r1(ev.y)];
       case 'clash': return ['K', ev.a, ev.b, r1(ev.x), r1(ev.y)];
-      case 'blocked': return ev.tank ? ['b', ev.tank.id, r1(ev.x), r1(ev.y)] : null;
+      case 'blocked': return ['b', ev.tank.id, r1(ev.x), r1(ev.y)];
       case 'mine': { const m = w.mines.find((x) => x.id === ev.id); return ['m', ev.id, ev.tank.id, ev.x, ev.y, (m && m.seq) || 0, r3(at)]; }
       case 'fuse': return ['u', ev.id, ev.t, r3(at), ev.chain ? 1 : 0];
       case 'blast': return ['B', ev.id, r1(ev.x), r1(ev.y), ev.r];

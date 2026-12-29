@@ -12,14 +12,14 @@ const ICE = [
 ];
 const peerOpt = () => ({ debug: 0, config: { iceServers: ICE } });
 
-function fastChannel(conn, onText) {
+function sender(conn, onText) {
   let ch = null;
   try {
     ch = conn.peerConnection.createDataChannel('fast', { negotiated: true, id: 7, ordered: false, maxRetransmits: 0 });
     ch.onmessage = (e) => onText(e.data);
   } catch { ch = null; }
-  return (text) => {
-    if (ch && ch.readyState === 'open') { try { ch.send(text); return; } catch {} }
+  return (text, fast) => {
+    if (fast && ch && ch.readyState === 'open') { try { ch.send(text); return; } catch {} }
     try { conn.send(text); } catch {}
   };
 }
@@ -27,17 +27,17 @@ function fastChannel(conn, onText) {
 const parse = (text) => { try { return JSON.parse(text); } catch { return null; } };
 
 function openPeer(id) {
+  if (typeof Peer === 'undefined') return Promise.reject({ type: 'network' });
   return new Promise((resolve, reject) => {
     const peer = id ? new Peer(id, peerOpt()) : new Peer(peerOpt());
-    const fail = (err) => { peer.destroy(); reject(err); };
+    const fail = (err) => { clearTimeout(timer); peer.off('error', fail); peer.destroy(); reject(err); };
     const timer = setTimeout(() => fail({ type: 'timeout' }), 12000);
     peer.once('open', () => { clearTimeout(timer); peer.off('error', fail); resolve(peer); });
-    peer.once('error', (err) => { clearTimeout(timer); fail(err); });
+    peer.once('error', fail);
   });
 }
 
 async function hostRoom(onLocal, opt = {}) {
-  if (typeof Peer === 'undefined') throw { type: 'network' };
   let peer = null, code = '';
   for (let i = 0; i < 6 && !peer; i++) {
     code = makeCode();
@@ -63,8 +63,7 @@ async function hostRoom(onLocal, opt = {}) {
     const cid = 'c' + ++n;
     const onText = (text) => { const msg = parse(text); if (msg) worker.postMessage({ k: 'msg', cid, msg }); };
     conn.on('open', () => {
-      const fastSend = fastChannel(conn, onText);
-      links.set(cid, { conn, send: (text, fast) => (fast ? fastSend(text) : conn.send(text)) });
+      links.set(cid, { conn, send: sender(conn, onText) });
       worker.postMessage({ k: 'open', cid });
     });
     conn.on('data', onText);
@@ -100,11 +99,10 @@ async function hostRoom(onLocal, opt = {}) {
 }
 
 async function joinRoom(code, { onMessage, onClose }) {
-  if (typeof Peer === 'undefined') throw { type: 'network' };
   const peer = await openPeer();
   return new Promise((resolve, reject) => {
     const conn = peer.connect(PREFIX + code, { reliable: true, serialization: 'raw' });
-    let open = false, done = false, fastSend = null;
+    let open = false, done = false;
     const finish = (why) => { if (done) return; done = true; peer.destroy(); if (open) onClose(why); else reject({ type: why }); };
     const timer = setTimeout(() => finish('timeout'), 12000);
     peer.on('error', (err) => { if (!open) finish(err.type === 'peer-unavailable' ? 'notfound' : err.type || 'network'); });
@@ -112,9 +110,9 @@ async function joinRoom(code, { onMessage, onClose }) {
     conn.on('open', () => {
       open = true;
       clearTimeout(timer);
-      fastSend = fastChannel(conn, onText);
+      const send = sender(conn, onText);
       resolve({
-        send: (msg, fast) => { const text = JSON.stringify(msg); if (fast) fastSend(text); else { try { conn.send(text); } catch {} } },
+        send: (msg, fast) => send(JSON.stringify(msg), fast),
         close() { done = true; try { conn.close(); } catch {} peer.destroy(); },
       });
     });

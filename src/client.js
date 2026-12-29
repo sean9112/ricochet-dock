@@ -1,4 +1,4 @@
-import { World, FLOOR } from './world.js';
+import { World, FLOOR, SHIELD } from './world.js';
 import { arena } from './arenas.js';
 import { LEVELS } from './levels.js';
 import { customTank, STEP, BLAST_R, MINE_HIT } from './config.js';
@@ -54,7 +54,7 @@ export class Client {
     if (!msg || typeof msg !== 'object') return;
     this.heard = this.now();
     switch (msg.t) {
-      case 'welcome': this.notes.push({ e: 'welcome', code: msg.code, net: msg.net }); this.lastPing = -Infinity; break;
+      case 'welcome': this.notes.push({ e: 'welcome' }); this.lastPing = -Infinity; break;
       case 'room': this.room = msg.s; this.ping = msg.ping || {}; this.away = msg.away || []; this.paused = msg.pause || null; this.notes.push({ e: 'room' }); break;
       case 'bye': this.notes.push({ e: 'bye', why: msg.why }); break;
       case 'pong': this.pong(msg); break;
@@ -81,10 +81,11 @@ export class Client {
     const roster = m.roster.map((r) => ({ ...r, name: botName(r), local: r.id === this.id }));
     const coop = m.kind === 'coop', level = coop ? LEVELS[m.level] : arena(m.arena);
     const w = new World(level, { roster, coop, mirror: true, friendlyFire: !!m.rules.ff, tank: m.tank ? customTank(m.tank) : undefined, rng: () => 0.5 });
-    const me = w.player;
-    for (const t of w.tanks) t.side = t.team;
-    for (const t of w.tanks) Object.assign(t, { team: me ? (t === me ? 0 : t.side === me.side ? 2 : 1) : t.side, ox: 0, oy: 0, n: null, bornAt: 0 });
-    for (const t of w.tanks) if (t.owner) t.skin = SKIN[t.team];
+    const me = w.player, mine = me && me.team;
+    for (const t of w.tanks) {
+      Object.assign(t, { side: t.team, team: me ? (t === me ? 0 : t.team === mine ? 2 : 1) : t.team, ox: 0, oy: 0, n: null, bornAt: 0 });
+      if (t.owner) t.skin = SKIN[t.team];
+    }
     this.byId = new Map(w.tanks.map((t) => [t.id, t]));
     for (const [id, x, y, hull, turret, alive, epoch, shield] of m.tanks) {
       const t = this.byId.get(id);
@@ -96,19 +97,26 @@ export class Client {
     w.time = m.time;
     this.world = w;
     this.wid = m.wid;
-    this.match = { kind: m.kind, level: m.level, mode: m.mode, rules: m.rules, tank: m.tank, c: m.clock, h: m.at, score: m.score, round: m.round, overtime: m.overtime, over: null, held: null };
+    this.match = { kind: m.kind, level: m.level, mode: m.mode, tank: m.tank, c: m.clock, h: m.at, score: m.score, round: m.round, overtime: m.overtime, over: null, held: null };
     this.lastSnap = -Infinity;
     this.acc = 0;
     this.sent = null;
     for (const c of m.bullets) this.addBullet(c, true);
-    for (const [id, owner, x, y, age, fuse] of m.mines) {
-      const o = this.byId.get(owner);
-      if (!o) continue;
-      w.mines.push({ id, x, y, owner: o, team: o.team, age, fuse, alive: true });
-      o.mines++;
-    }
+    for (const [id, owner, x, y, age, fuse] of m.mines) this.addMine(id, x, y, this.byId.get(owner), age, fuse);
     w.events.length = 0;
-    this.notes.push({ e: 'world', round: m.round });
+  }
+
+  addMine(id, x, y, o, age, fuse) {
+    if (!o) return;
+    this.world.mines.push({ id, x, y, owner: o, team: o.team, age, fuse, alive: true });
+    o.mines++;
+  }
+
+  hold() { return this.now() + Math.max(0.3, this.rtt * 2 + 0.15); }
+
+  remember(set, id) {
+    set.add(id);
+    if (set.size > 200) { const keep = [...set].slice(-100); set.clear(); for (const k of keep) set.add(k); }
   }
 
   addBullet(c, quiet) {
@@ -146,7 +154,7 @@ export class Client {
       case 'x': {
         const b = w.bullets.find((v) => v.id === c[1]);
         if (!b || !b.alive) break;
-        if (b.ghost) { b.alive = false; b.owner.live--; } else { b.x = c[3]; b.y = c[4]; w.endBullet(b, 'pop'); }
+        if (b.ghost) { b.alive = false; b.owner.live--; } else { b.x = c[3]; b.y = c[4]; w.endBullet(b, c[2]); }
         break;
       }
       case 'b': { const t = T(c[1]); if (t && t !== w.player) w.events.push({ e: 'blocked', x: c[2], y: c[3], team: t.team, tank: t }); break; }
@@ -154,15 +162,14 @@ export class Client {
         const [, id, tid, x, y, seq, at] = c, o = T(tid);
         if (!o) break;
         if (o === w.player && seq) { const p = w.mines.find((m) => m.alive && m.id < 0 && m.pseq === seq); if (p) { p.id = id; break; } }
-        w.mines.push({ id, x, y, owner: o, team: o.team, age: clamp(this.display() - at, 0, 1), fuse: -1, alive: true });
-        o.mines++;
+        this.addMine(id, x, y, o, clamp(this.display() - at, 0, 1), -1);
         w.events.push({ e: 'mine', id, x, y, tank: o });
         break;
       }
       case 'u': { const m = w.mines.find((v) => v.id === c[1]); if (m) { m.fuse = c[2]; m.blastAt = c[3] + c[2]; w.events.push({ e: 'fuse', id: m.id, x: m.x, y: m.y, t: c[2], chain: !!c[4] }); } break; }
       case 'B': {
         const m = w.mines.find((v) => v.id === c[1]);
-        if (m && m.alive) { m.alive = false; m.owner.mines--; w.mines = w.mines.filter((v) => v.alive); }
+        if (m && w.retire(m)) w.mines = w.mines.filter((v) => v.alive);
         if (!this.blasted.has(c[1])) w.events.push({ e: 'blast', x: c[2], y: c[3], r: c[4], id: c[1] });
         break;
       }
@@ -178,23 +185,15 @@ export class Client {
       case 's': {
         const [, id, x, y, hull, epoch] = c, t = T(id);
         if (!t) break;
-        Object.assign(t, { x, y, hull, turret: hull, vx: 0, vy: 0, alive: true, epoch, shield: 1.5, ox: 0, oy: 0, n: null, recoil: 0, cool: 0.4, bornAt: w.time });
+        Object.assign(t, { x, y, hull, turret: hull, vx: 0, vy: 0, alive: true, epoch, shield: SHIELD, ox: 0, oy: 0, n: null, recoil: 0, cool: 0.4, bornAt: w.time });
         w.events.push({ e: 'spawn', x, y, team: t.team, tank: t });
         if (t === w.player) { this.sent = null; this.notes.push({ e: 'spawn' }); }
         break;
       }
       case 'R': this.match.score = [c[3], c[4]]; this.notes.push({ e: 'round', round: c[1], win: c[2], score: [c[3], c[4]] }); break;
       case 'V': this.match.overtime = true; this.notes.push({ e: 'overtime' }); break;
-      case 'L': case 'X': {
-        this.match.held = c[0] === 'L' ? { clear: true, level: c[1], time: c[2] } : { fail: true, level: c[1], next: c[2] };
-        if (c[0] === 'L') {
-          for (const b of w.bullets) if (b.alive) w.endBullet(b, 'pop');
-          for (const m of w.mines) if (m.alive) { m.alive = false; m.owner.mines--; }
-          w.mines = [];
-        }
-        this.notes.push({ e: c[0] === 'L' ? 'clear' : 'fail', ...this.match.held });
-        break;
-      }
+      case 'L': w.clearShots(); this.match.held = { clear: true, level: c[1], time: c[2] }; this.notes.push({ e: 'clear', ...this.match.held }); break;
+      case 'X': this.match.held = { fail: true, level: c[1], next: c[2] }; this.notes.push({ e: 'fail', ...this.match.held }); break;
       case 'O': this.match.over = { winner: c[1], score: [c[2], c[3]], stats: c[4] }; this.match.score = [c[2], c[3]]; this.notes.push({ e: 'over', ...this.match.over }); break;
     }
   }
@@ -204,7 +203,7 @@ export class Client {
     if (!w || !Number.isFinite(k)) return;
     for (const b of w.bullets) if (b.alive && b.id < 0 && b.pseq <= k) w.endBullet(b, 'pop');
     let gone = false;
-    for (const m of w.mines) if (m.alive && m.id < 0 && m.pseq <= k) { m.alive = false; m.owner.mines--; gone = true; }
+    for (const m of w.mines) if (m.id < 0 && m.pseq <= k && w.retire(m)) gone = true;
     if (gone) w.mines = w.mines.filter((m) => m.alive);
   }
 
@@ -233,8 +232,8 @@ export class Client {
       const old = t.n && t.epoch === epoch ? this.target(t, D) : null;
       t.n = { x, y, hull, turret, vx, vy, h: m.h };
       t.epoch = epoch;
-      if (!old) { const nw = this.target(t, D); t.x = nw.x; t.y = nw.y; t.ox = t.oy = 0; t.hull = hull; t.turret = turret; continue; }
       const nw = this.target(t, D);
+      if (!old) { t.x = nw.x; t.y = nw.y; t.ox = t.oy = 0; t.hull = hull; t.turret = turret; continue; }
       t.ox += old.x - nw.x; t.oy += old.y - nw.y;
       if (Math.hypot(t.ox, t.oy) > 60) t.ox = t.oy = 0;
     }
@@ -260,9 +259,9 @@ export class Client {
     const w = this.world, p = w && w.player;
     if (!this.live) return false;
     p.turret = ang;
-    const n = w.bullets.length, ok = w.fire(p, ang);
+    const ok = w.fire(p, ang);
     const s = this.report({ f: Math.round(ang * 10000) / 10000 });
-    if (ok && w.bullets.length > n) { const b = w.bullets.at(-1); b.id = -(++this.pid); b.pseq = s; }
+    if (ok) { const b = w.bullets.at(-1); b.id = -(++this.pid); b.pseq = s; }
     return ok;
   }
 
@@ -276,15 +275,15 @@ export class Client {
   }
 
   ghosts() {
-    const w = this.world, now = this.now(), hold = Math.max(0.3, this.rtt * 2 + 0.15);
+    const w = this.world, now = this.now(), hold = this.hold();
     for (const b of w.bullets) {
       if (!b.alive) continue;
       if (b.ghost) { if (now > b.ghost) b.ghost = 0; continue; }
       for (const t of w.tanks) {
         if (!t.alive || (t === b.owner && !b.bounced) || (!w.friendlyFire && t.side === b.owner.side)) continue;
-        if (Math.hypot(t.x - b.x, t.y - b.y) < t.r + b.r - 1) { b.ghost = now + hold; break; }
+        if (Math.hypot(t.x - b.x, t.y - b.y) < t.r + b.r - 1) { b.ghost = hold; break; }
       }
-      if (!b.ghost) for (const m of w.mines) if (m.alive && Math.hypot(m.x - b.x, m.y - b.y) < b.r + MINE_HIT) { b.ghost = now + hold; break; }
+      if (!b.ghost) for (const m of w.mines) if (m.alive && Math.hypot(m.x - b.x, m.y - b.y) < b.r + MINE_HIT) { b.ghost = hold; break; }
     }
     const bs = w.bullets;
     for (let i = 0; i < bs.length; i++) {
@@ -293,9 +292,8 @@ export class Client {
       for (let j = i + 1; j < bs.length; j++) {
         const b = bs[j];
         if (!b.alive || b.ghost || Math.hypot(a.x - b.x, a.y - b.y) >= a.r + b.r) continue;
-        a.ghost = b.ghost = now + hold;
-        this.clashed.add(a.id); this.clashed.add(b.id);
-        if (this.clashed.size > 200) this.clashed = new Set([...this.clashed].slice(-100));
+        a.ghost = b.ghost = hold;
+        this.remember(this.clashed, a.id); this.remember(this.clashed, b.id);
         w.events.push({ e: 'clash', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, team: a.team, look: a.look, dx: a.dx, dy: a.dy });
         break;
       }
@@ -306,13 +304,12 @@ export class Client {
     const w = this.world, D = this.display();
     let gone = false;
     for (const m of w.mines) {
-      if (!m.alive || !(m.blastAt <= D)) continue;
-      m.alive = false; m.owner.mines--; gone = true;
-      this.blasted.add(m.id);
-      if (this.blasted.size > 200) this.blasted = new Set([...this.blasted].slice(-100));
+      if (!(m.blastAt <= D) || !w.retire(m)) continue;
+      gone = true;
+      this.remember(this.blasted, m.id);
       w.events.push({ e: 'blast', x: m.x, y: m.y, r: BLAST_R, id: m.id });
       w.blastCrates(m.x, m.y, BLAST_R);
-      for (const b of w.bullets) if (b.alive && !b.ghost && Math.hypot(b.x - m.x, b.y - m.y) < BLAST_R) b.ghost = this.now() + Math.max(0.3, this.rtt * 2 + 0.15);
+      for (const b of w.bullets) if (b.alive && !b.ghost && Math.hypot(b.x - m.x, b.y - m.y) < BLAST_R) b.ghost = this.hold();
     }
     if (gone) w.mines = w.mines.filter((m) => m.alive);
   }

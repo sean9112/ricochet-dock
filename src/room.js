@@ -71,15 +71,10 @@ export class Room {
         if (host) { s.host = (this.people()[0] || { id: null }).id; this.fitStart(); }
         return true;
       }
-      case 'seat': {
-        if (!me || !lobby || !Number.isInteger(act.slot) || s.slots[act.slot] !== null) return false;
-        s.slots[act.slot] = { id, name: me.p.name, ready: false, reach: me.p.reach };
-        me.list[me.i] = null;
-        return true;
-      }
-      case 'bench': {
-        if (!me || !lobby || !Number.isInteger(act.slot) || s.bench[act.slot] !== null) return false;
-        s.bench[act.slot] = { id, name: me.p.name, reach: me.p.reach };
+      case 'seat': case 'bench': {
+        const list = act.type === 'seat' ? s.slots : s.bench;
+        if (!me || !lobby || !Number.isInteger(act.slot) || list[act.slot] !== null) return false;
+        list[act.slot] = list === s.slots ? { id, name: me.p.name, ready: false, reach: me.p.reach } : { id, name: me.p.name, reach: me.p.reach };
         me.list[me.i] = null;
         return true;
       }

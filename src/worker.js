@@ -11,7 +11,7 @@ onmessage = (e) => {
     return;
   }
   if (!server) return;
-  if (m.k === 'open') server.connect(m.cid, m.every === undefined ? {} : { every: m.every });
+  if (m.k === 'open') server.connect(m.cid, { every: m.every });
   else if (m.k === 'msg') server.receive(m.cid, m.msg);
   else if (m.k === 'close') server.disconnect(m.cid);
   else if (m.k === 'shutdown') { server.broadcast({ t: 'bye', why: 'closed' }); server.tick = () => {}; }

@@ -195,9 +195,7 @@ function levelClear() {
   phase = 'clear';
   timer = 2.9;
   slow = 0.25; slowFor = 0.9;
-  for (const b of world.bullets) world.endBullet(b, 'pop');
-  for (const m of world.mines) { m.alive = false; m.owner.mines--; }
-  world.mines.length = 0;
+  world.clearShots();
   const n = run.level, bonus = (n + 1) % BONUS_EVERY === 0 && n < TOTAL - 1;
   if (bonus) run.lives++;
   const time = run.time, best = save.best[n];

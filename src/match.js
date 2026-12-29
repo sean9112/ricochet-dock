@@ -36,11 +36,6 @@ export class Match {
     for (const t of this.world.tanks) if (t.net) t.budget = this.cap(t);
   }
 
-  get timeLeft() {
-    const limit = this.mode === 'rounds' ? this.rules.round : this.rules.time;
-    return Math.max(0, limit - Math.max(0, this.clock));
-  }
-
   tankOf(id) { return this.world.tanks.find((t) => t.owner === id); }
 
   get held() { return false; }
@@ -94,18 +89,14 @@ export class Match {
     if (this.world.fire(t, ang)) this.world.bullets.at(-1).seq = seq;
   }
 
-  drop(id) {
+  setAway(id, on) {
     const m = this.roster.find((v) => v.id === id), t = this.tankOf(id);
     if (!m || m.bot) return;
-    m.away = true;
-    if (t) { t.ai = true; t.brain = newBrain(t, this.rng); t.input.x = t.input.y = 0; }
-  }
-
-  back(id) {
-    const m = this.roster.find((v) => v.id === id), t = this.tankOf(id);
-    if (!m || m.bot) return;
-    m.away = false;
-    if (t) { t.ai = false; t.input.x = t.input.y = 0; t.epoch++; }
+    m.away = on;
+    if (!t) return;
+    t.ai = on;
+    if (on) t.brain = newBrain(t, this.rng); else t.epoch++;
+    t.input.x = t.input.y = 0;
   }
 
   step(dt) {
@@ -167,7 +158,6 @@ export class Match {
     this.round++;
     this.clock = -this.rules.gap;
     this.newWorld();
-    this.events.push({ e: 'newRound', round: this.round });
   }
 
   finish(winner) {
@@ -195,9 +185,7 @@ export class Campaign extends Match {
         this.events.push({ e: 'fail', level: this.level, next });
       } else if (!w.enemies.length) {
         this.decided = { at: this.clock + this.rules.clear, next: this.level + 1 };
-        for (const b of w.bullets) if (b.alive) w.endBullet(b, 'pop');
-        for (const m of w.mines) if (m.alive) { m.alive = false; m.owner.mines--; }
-        w.mines = [];
+        w.clearShots();
         for (const t of w.tanks) t.input.x = t.input.y = 0;
         this.events.push({ e: 'clear', level: this.level, time: this.clock });
       }

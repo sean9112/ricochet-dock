@@ -5,7 +5,8 @@ import { wrap, turnTo } from './util.js';
 export const FLOOR = 0, WALL = 1, CRATE = 2, WATER = 3, VOID = 4;
 const PI = Math.PI;
 
-const MINE_ARM = 0.8, MINE_TRIGGER = 50, MINE_FUSE = 0.55, MINE_LIFE = 6, SHIELD = 1.5;
+const MINE_ARM = 0.8, MINE_TRIGGER = 50, MINE_FUSE = 0.55, MINE_LIFE = 6;
+export const SHIELD = 1.5;
 
 export class World {
   constructor(level, opt = {}) {
@@ -381,11 +382,21 @@ export class World {
     return true;
   }
 
-  detonate(m) {
-    if (!m.alive) return;
+  retire(m) {
+    if (!m.alive) return false;
     m.alive = false;
     m.owner.mines--;
-    this.explode(m.x, m.y, BLAST_R, m.owner, m.id);
+    return true;
+  }
+
+  clearShots() {
+    for (const b of this.bullets) this.endBullet(b, 'pop');
+    for (const m of this.mines) this.retire(m);
+    this.mines = [];
+  }
+
+  detonate(m) {
+    if (this.retire(m)) this.explode(m.x, m.y, BLAST_R, m.owner, m.id);
   }
 
   explode(x, y, R, owner, id) {

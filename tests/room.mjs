@@ -203,14 +203,14 @@ const runner = (m) => (sec) => { for (let i = 0; i < sec * 120; i++) { m.step(1 
 
 {
   const m = new Match(open, duo(), { rng: seeded(10), mode: 'rounds', rules: { delay: 0, settle: 0 } }), run = runner(m);
-  m.drop('p0');
+  m.setAway('p0', true);
   assert.ok(m.tankOf('p0').ai, '斷線由電腦接手');
   m.control('p0', { x: 1, y: 0 });
   assert.equal(m.tankOf('p0').input.x, 0, '斷線期間不收輸入');
   for (const t of m.world.tanks) if (t.team === 1) m.world.kill(t, null);
   run(m.rules.gap + 0.2);
   assert.ok(m.round === 2 && m.tankOf('p0').ai, '下一回合仍由電腦接手');
-  m.back('p0');
+  m.setAway('p0', false);
   assert.ok(!m.tankOf('p0').ai, '重新連線拿回控制');
 }
 
