@@ -88,6 +88,7 @@ button.icon { width: 46px; padding: 10px; flex: none; }
 #where { padding: 0 14px 0 5px; gap: 8px; }
 #where b { display: grid; place-items: center; min-width: 32px; height: 32px; padding: 0 6px; border-radius: 7px; background: var(--ink); color: var(--paper); font: 900 19px/1 var(--font); }
 #where span { font-weight: 900; }
+body.dev #where::after { content: 'DEV'; padding: 3px 6px; border-radius: 5px; background: var(--pink); color: var(--ink); font: 900 11px/1 var(--font); }
 #lives { padding: 0 12px 0 6px; gap: 2px; background: #fff; }
 #lives span, #foes span { display: flex; align-items: center; font-weight: 900; }
 #foes { padding: 0 12px 0 6px; gap: 8px; background: var(--blush); }

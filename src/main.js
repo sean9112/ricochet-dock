@@ -31,7 +31,8 @@ delete save.twin;
 if (!['swipe', 'stick'].includes(save.triAim)) save.triAim = 'swipe';
 if (save.run && !(save.run.level < LEVELS.length)) save.run = null;
 if (save.run) save.run.level = CHECK(save.run.level);
-const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
+const DEV = ((n) => (n >= 1 && n <= TOTAL ? n - 1 : -1))(Number(new URLSearchParams(location.search).get('dev')));
+const store = () => { if (DEV >= 0) return; try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 const unlocked = () => (location.hash === '#all' ? TOTAL - 1 : Math.min(save.unlocked, TOTAL - 1));
 if (!save.seenV) { save.seen = [...new Set(save.seen + LEVELS.slice(0, unlocked()).map((l) => l.map.join('').replace(/[^1-9]/g, '')).join(''))].join(''); save.seenV = 1; store(); }
 const unlock = (n) => { if (n > save.unlocked) { save.unlocked = Math.min(TOTAL - 1, n); store(); } };
@@ -223,7 +224,7 @@ function advance() {
     return beginLevel();
   }
   if (run.lives > 0) return beginLevel(true);
-  const lv = run.level, cp = CHECK(lv);
+  const lv = run.level, cp = DEV >= 0 ? lv : CHECK(lv);
   save.run = { level: cp, lives: START_LIVES };
   store();
   finish(t('over'), t('overText', { n: lv + 1, name: levelName(lv) }), [[t('kills'), run.kills], [t('reached'), lv + 1], [t('deaths'), run.deaths]], t('retryFrom', { n: cp + 1 }), () => startRun(cp));
@@ -671,7 +672,7 @@ function boot(scene) {
   const invite = () => { const m = /^#room=([0-9A-Za-z]{4})$/.exec(location.hash); if (m && !multi.active && mode === 'title') multi.open(m[1].toUpperCase()); };
   invite();
   addEventListener('hashchange', invite);
-  if (installer.mobile && installer.available && !/^#room=/.test(location.hash)) installer.show();
+  if (DEV >= 0) { body.classList.add('dev'); startRun(DEV); } else if (installer.mobile && installer.available && !/^#room=/.test(location.hash)) installer.show();
   body.classList.add('ready');
   if (!fontsReady) fontWait.then(() => { if (view) view.stale = true; layout(true); });
 }

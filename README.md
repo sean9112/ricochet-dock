@@ -44,6 +44,10 @@ python3 -m http.server 8000
 
 然後開啟 <http://localhost:8000/>。網址加上 `#all` 可以解鎖全部關卡。
 
+## 開發者頁面
+
+打開 `dev.html` 可以看到 30 關的地圖縮圖與敵人組成，點任一關會直接開始那一關（網址為 `?dev=關卡號碼`，例如 `?dev=25`）。這種測試局不會寫入存檔，全毀時從同一關重來，畫面左上角的關卡名稱旁會標示 DEV。
+
 ## 操作
 
 | | 鍵盤滑鼠 | 手把 | 觸控 |
@@ -78,6 +82,7 @@ python3 -m http.server 8000
 | `src/multi.js` | 多人畫面：名稱、建立或加入房間、大廳、雙人冒險與對戰的 HUD、暫停、結算 |
 | `src/main.js` | 單人流程：標題、關卡、存檔、HUD、設定；畫面被系統清掉（WebGL 遺失）時重建 |
 | `src/input.js` | 鍵盤、滑鼠、手把與三種觸控操作 |
+| `dev.html`、`src/dev.js` | 開發者頁面：30 關的縮圖與敵人組成，點選後直接開始該關，不寫入存檔 |
 | `src/haptics.js`、`src/install.js`、`sw.js` | 手機震動；依平台與瀏覽器顯示的安裝指引；網路優先、離線時退回快取的 service worker（Android 安裝視窗需要） |
 | `src/stage.js`、`src/bake.js`、`src/sprites.js`、`src/effects.js` | Phaser 場景、預先繪製的地面與物件、戰車圖、粒子特效 |
 | `src/audio.js`、`src/music.js` | 合成音效與依戰車變化的配樂 |
