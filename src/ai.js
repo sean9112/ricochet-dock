@@ -8,7 +8,7 @@ let gapT = 0;
 export function newBrain(t, rng) {
   return {
     think: rng() * 0.2, plan: null, F: null, sweep: rng() * TAU,
-    path: [], repath: 0, dodge: null, stuck: 0, mineCool: 1.5 + rng(), idle: 0,
+    path: [], repath: 0, dodge: null, stuck: 0, mineCool: 1.5 + rng(), idle: 0, flee: 0,
   };
 }
 
@@ -211,6 +211,9 @@ function watch(w, t) {
     const d = Math.hypot(t.x - m.x, t.y - m.y);
     const lit = m.fuse >= 0;
     if (d < BLAST_R + (lit ? 40 : 18) && (lit || m.team === t.team || d < 80)) {
+      if (!lit && b.flee > w.time) return;
+      const out = escape(w, t, m.x, m.y);
+      if (out && out.path.length) { flee(w, t, out, 0.3); return; }
       const a = d > 1 ? 0 : w.rng() * TAU;
       b.dodge = { x: d > 1 ? (t.x - m.x) / d : Math.cos(a), y: d > 1 ? (t.y - m.y) / d : Math.sin(a), left: lit ? 0.7 : 0.35, mine: true };
       b.repath = 0;
@@ -272,7 +275,29 @@ function lay(w, t, tgt, dt) {
   if (d <= 5) want += 0.3;
   if (b.dodge) want += 0.25;
   if (d >= 4 && d <= 8 && !w.sees(t.x, t.y, tgt.x, tgt.y)) want += 0.15;
-  if (w.rng() < want && w.dropMine(t)) { b.mineCool = ty.layer ? 0.8 : 1.2; b.repath = 0; }
+  if (w.rng() >= want) return;
+  const out = escape(w, t, t.x, t.y);
+  if (!out || out.len > ty.speed * (ty.layer ? 3 : 2)) return;
+  if (w.dropMine(t)) { b.mineCool = ty.layer ? 0.8 : 1.2; flee(w, t, out, 0.5); }
+}
+
+function escape(w, t, mx, my) {
+  const f = w.bfs(t.x, t.y, true), safe = BLAST_R + 24;
+  const at = f.cells.find((i) => { const c = w.center(i); return Math.hypot(c.x - mx, c.y - my) >= safe && w.mines.every((m) => Math.hypot(c.x - m.x, c.y - m.y) >= safe); });
+  if (at === undefined) return null;
+  const path = [];
+  for (let i = at; i >= 0 && f.from[i] >= 0; i = f.from[i]) path.unshift(w.center(i));
+  let len = 0, x = t.x, y = t.y;
+  for (const p of path) { len += Math.hypot(p.x - x, p.y - y); x = p.x; y = p.y; }
+  return { path, len };
+}
+
+function flee(w, t, out, extra) {
+  const b = t.brain;
+  b.path = out.path;
+  b.repath = out.len / t.type.speed + extra;
+  b.flee = w.time + b.repath;
+  b.dodge = null;
 }
 
 function roam(w, t, tgt, dt) {
