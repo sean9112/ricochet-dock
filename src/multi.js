@@ -33,13 +33,20 @@ const NET = TRANSPORTS.host;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
-function sessionId() {
+const rand = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+const session = (() => {
+  const make = () => ({ id: rand(), key: rand() + rand() });
   try {
-    let id = sessionStorage.getItem(ID_KEY);
-    if (!id) { id = Math.random().toString(36).slice(2, 10) + Date.now().toString(36); sessionStorage.setItem(ID_KEY, id); }
-    return id;
-  } catch { return Math.random().toString(36).slice(2, 12); }
-}
+    const live = sessionStorage.getItem(ID_KEY + '-live');
+    let s = null;
+    try { s = JSON.parse(sessionStorage.getItem(ID_KEY)); } catch {}
+    if (live || !s || typeof s.id !== 'string' || typeof s.key !== 'string') { s = make(); sessionStorage.setItem(ID_KEY, JSON.stringify(s)); }
+    sessionStorage.setItem(ID_KEY + '-live', '1');
+    addEventListener('pagehide', () => { try { sessionStorage.removeItem(ID_KEY + '-live'); } catch {} });
+    addEventListener('pageshow', () => { try { sessionStorage.setItem(ID_KEY + '-live', '1'); } catch {} });
+    return s;
+  } catch { return make(); }
+})();
 
 let peerLoad = null;
 const loadPeer = () => peerLoad || (peerLoad = new Promise((resolve, reject) => {
@@ -55,7 +62,7 @@ export function createMulti(ctx) {
   const { $, audio, W } = ctx;
   let client = null, link = null, hosting = null, code = '', stage = 'off', lastWorld = null;
   let queued = [], lobbyKey = '', dead = null, overAt = 0, cardKey = '', retry = 0, leaving = false, lock = null;
-  let token = 0, retryTimer = 0, hiddenAt = 0, parked = false, shownRules = '', want = 'versus', pauseShown = false, foesKey = '';
+  let token = 0, retryTimer = 0, hiddenAt = 0, lostAt = 0, parked = false, shownRules = '', want = 'versus', pauseShown = false, foesKey = '';
   const now = () => performance.now() / 1000;
 
   const msg = (text) => { $('mpMsg').textContent = text || ''; };
@@ -96,8 +103,8 @@ export function createMulti(ctx) {
     parked = false;
     leaving = false;
     clearTimeout(retryTimer);
-    retry = 0;
-    client = new Client({ id: sessionId(), name: myName(), reach: ctx.reach(), now, send });
+    retry = 0; lostAt = 0;
+    client = new Client({ id: session.id, key: session.key, name: myName(), reach: ctx.reach(), now, send });
     lastWorld = null; lobbyKey = ''; dead = null; overAt = 0;
   }
 
@@ -107,7 +114,9 @@ export function createMulti(ctx) {
       await loadPeer();
       let pending = [];
       makeClient((m) => (hosting ? hosting.send(m) : pending.push(m)));
-      hosting = await NET.open((m) => client && client.receive(m), { kind: want });
+      const my = token, h = await NET.open((m) => client && client.receive(m), { kind: want });
+      if (my !== token || !client) { h.close(); busy(false); return; }
+      hosting = h;
       for (const m of pending) hosting.send(m);
       code = hosting.code;
       client.hello();
@@ -129,9 +138,21 @@ export function createMulti(ctx) {
       code = c;
       await connect();
       enter();
-    } catch (err) { client = null; link = null; msg(errText(err)); }
+    } catch (err) { if (err && err.type === 'stale') return; client = null; link = null; msg(errText(err)); }
     busy(false);
   }
+
+  function cancel() {
+    if (!client || stage !== 'off' || leaving) return;
+    token++;
+    clearTimeout(retryTimer);
+    if (hosting) hosting.close();
+    if (link) link.close();
+    client = null; link = null; hosting = null;
+    busy(false);
+    msg('');
+  }
+  new MutationObserver(() => { if ($('mpName').hidden) cancel(); }).observe($('mpName'), { attributes: true, attributeFilter: ['hidden'] });
 
   async function connect() {
     const my = token;
@@ -144,6 +165,7 @@ export function createMulti(ctx) {
     if (link) link.close();
     link = l;
     client.heard = now();
+    client.reach = ctx.reach();
     client.hello();
   }
 
@@ -152,8 +174,9 @@ export function createMulti(ctx) {
     link = null;
     if (l) l.close();
     if (leaving || !client || hosting) return;
-    if (why === 'notfound' && retry >= 3) return quit(whyText('lost'));
-    if (++retry > 8) return quit(whyText('lost'));
+    if (!lostAt) lostAt = now();
+    if (now() - lostAt > 45) return quit(whyText('lost'));
+    retry++;
     if (cardKey !== 'retry') { ctx.showCard(`<h2>${T('reconnecting')}</h2>`, ''); cardKey = 'retry'; }
     const my = token;
     clearTimeout(retryTimer);
@@ -174,7 +197,12 @@ export function createMulti(ctx) {
       if (coopPlayer() && stage === 'game' && !client.paused && !client.match.held) client.act({ type: 'pause', on: true });
       return;
     }
-    if (client && !hosting && link && hiddenAt && Date.now() - hiddenAt > 8000) lost('timeout');
+    if (client && hiddenAt && Date.now() - hiddenAt > 1000) {
+      if (client.world) client.world.events.length = 0;
+      client.notes.length = 0;
+      client.resync();
+      if (!hosting && link) { const my = token; setTimeout(() => { if (my === token && client && link && now() - client.heard > 3) lost('timeout'); }, 2500); }
+    }
     hiddenAt = 0;
     if (hosting) wake(true);
   });
@@ -381,7 +409,7 @@ export function createMulti(ctx) {
   function note(n) {
     switch (n.e) {
       case 'welcome':
-        retry = 0;
+        retry = 0; lostAt = 0;
         if (cardKey === 'retry') { ctx.hideCard(); cardKey = ''; }
         break;
       case 'room':

@@ -109,7 +109,7 @@ export class Room {
         s.start = act.level;
         return true;
       case 'mode':
-        if (this.coop || !host || !lobby || !MODES[act.mode]) return false;
+        if (this.coop || !host || !lobby || !Object.hasOwn(MODES, act.mode)) return false;
         s.mode = act.mode;
         return true;
       case 'arena':
@@ -121,7 +121,7 @@ export class Room {
         s.ff = !!act.on;
         return true;
       case 'tank': {
-        if (this.coop || !host || !lobby || !TANK_OPTIONS[act.key] || !TANK_OPTIONS[act.key].includes(act.value)) return false;
+        if (this.coop || !host || !lobby || !Object.hasOwn(TANK_OPTIONS, act.key) || !TANK_OPTIONS[act.key].includes(act.value)) return false;
         const next = { ...s.tank, [act.key]: act.value };
         if (!next.max && !next.mines) return false;
         s.tank = next;

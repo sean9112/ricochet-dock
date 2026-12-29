@@ -71,16 +71,16 @@ async function hostRoom(onLocal, opt = {}) {
     conn.on('close', gone);
     conn.on('error', gone);
   });
-  let again = 0;
+  let again = 0, tries = 0;
   const relink = () => {
     clearTimeout(again);
     if (closed || peer.destroyed || !peer.disconnected) return;
     try { peer.reconnect(); } catch {}
-    again = setTimeout(relink, 4000);
+    again = setTimeout(relink, Math.min(4000, 1000 * 2 ** tries++));
   };
   peer.on('disconnected', relink);
-  peer.on('error', () => { if (!closed && peer.disconnected) { clearTimeout(again); again = setTimeout(relink, 2000); } });
-  peer.on('open', () => clearTimeout(again));
+  peer.on('error', () => { if (!closed && peer.disconnected) { clearTimeout(again); again = setTimeout(relink, 1000); } });
+  peer.on('open', () => { clearTimeout(again); tries = 0; });
   worker.postMessage({ k: 'open', cid: 'L', every: 0 });
   return {
     code,

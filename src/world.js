@@ -26,6 +26,7 @@ export class World {
     this.demo = !!opt.demo;
     this.mirror = !!opt.mirror;
     this.friendlyFire = opt.friendlyFire !== false;
+    this.coop = !!opt.coop;
     this.spawns = [[], []];
     let no = 0;
     level.map.forEach((row, r) => {
@@ -74,6 +75,8 @@ export class World {
     this.tanks.push(t);
     return t;
   }
+
+  ffOf(team) { return this.friendlyFire || (this.coop && team !== 0); }
 
   respawn(t) {
     let best = null, bs = -Infinity;
@@ -336,7 +339,7 @@ export class World {
   hitTanks(b, x0, y0) {
     const sx = b.x - x0, sy = b.y - y0, L2 = sx * sx + sy * sy;
     for (const t of this.tanks) {
-      if (!t.alive || (t === b.owner && !b.bounced) || (!this.friendlyFire && t.team === b.team)) continue;
+      if (!t.alive || (t === b.owner && !b.bounced) || (t.team === b.team && !this.ffOf(t.team))) continue;
       const c = Math.cos(t.hull), s = Math.sin(t.hull);
       const box = (k) => {
         const dx = x0 + sx * k - t.x, dy = y0 + sy * k - t.y;

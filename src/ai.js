@@ -181,7 +181,7 @@ function clear(w, t, segs, wp, tgt) {
   for (let k = 0; k < segs.length; k++) {
     const s = segs[k];
     for (const o of w.tanks) {
-      if (!w.friendlyFire || !o.alive || o === tgt || o.team !== t.team || (o === t && k === 0)) continue;
+      if (!w.ffOf(t.team) || !o.alive || o === tgt || o.team !== t.team || (o === t && k === 0)) continue;
       const near = (T) => {
         const ox = o.x + o.vx * T, oy = o.y + o.vy * T;
         const q = Math.max(0, Math.min(s.d, (ox - s.x) * s.dx + (oy - s.y) * s.dy));
@@ -210,7 +210,7 @@ function watch(w, t) {
   if (b.flee > w.time && w.mines.some((m) => Math.hypot(m.x - t.x, m.y - t.y) < reach(t, m))) return;
   const segs = [], hit = t.r + 14;
   for (const s of w.bullets) {
-    if (!s.alive || (!w.friendlyFire && s.team === t.team)) continue;
+    if (!s.alive || (s.team === t.team && !w.ffOf(t.team))) continue;
     const look = s.speed * 0.9;
     if (Math.hypot(t.x - s.x, t.y - s.y) > look + hit + 60) continue;
     w.trace(s.x, s.y, Math.atan2(s.dy, s.dx), s.bounces, look, s.r).forEach((g, k) => {
@@ -347,7 +347,7 @@ function boom(w, t, dt) {
     if (d < BLAST_R + 30 || d > bd || !w.sees(t.x, t.y, m.x, m.y, r) || !nearCrate(w, m.x, m.y)) continue;
     const ux = (m.x - t.x) / d, uy = (m.y - t.y) / d;
     if (w.mines.some((o) => o !== m && segDist(t.x, t.y, ux, uy, d, o.x, o.y) < MINE_HIT + r + 6)) continue;
-    if (w.friendlyFire && w.tanks.some((o) => o.alive && o !== t && o.team === t.team && segDist(t.x, t.y, ux, uy, d, o.x, o.y) < o.r + r + 8)) continue;
+    if (w.ffOf(t.team) && w.tanks.some((o) => o.alive && o !== t && o.team === t.team && segDist(t.x, t.y, ux, uy, d, o.x, o.y) < o.r + r + 8)) continue;
     const chain = chainOf(w, m);
     if (w.tanks.some((o) => o.alive && o.team === t.team && chain.some((c) => Math.hypot(o.x - c.x, o.y - c.y) < BLAST_R + 24))) continue;
     best = m; bd = d;

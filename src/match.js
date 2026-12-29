@@ -11,7 +11,7 @@ export const COOP = { delay: 2.4, clear: 3.4, fail: 3.5 };
 
 export class Match {
   constructor(arena, roster, opt = {}) {
-    this.mode = MODES[opt.mode] || opt.mode === 'coop' ? opt.mode : 'tdm';
+    this.mode = Object.hasOwn(MODES, opt.mode) || opt.mode === 'coop' ? opt.mode : 'tdm';
     this.rules = { delay: 3, ff: false, ...MODES[this.mode], ...opt.rules };
     this.arena = arena;
     this.tank = opt.tank ? customTank(opt.tank) : undefined;
@@ -184,7 +184,7 @@ export class Campaign extends Match {
         this.decided = { at: this.clock + this.rules.fail, next, home: true };
         this.events.push({ e: 'fail', level: this.level, next });
       } else if (!w.enemies.length) {
-        this.decided = { at: this.clock + this.rules.clear, next: this.level + 1 };
+        this.decided = { at: this.clock + this.rules.clear, next: this.level + 1, time: this.clock };
         w.clearShots();
         for (const t of w.tanks) t.input.x = t.input.y = 0;
         this.events.push({ e: 'clear', level: this.level, time: this.clock });

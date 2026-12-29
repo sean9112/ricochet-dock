@@ -2,7 +2,7 @@ import { Room } from './room.js';
 import { STEP, CELL, COLS } from './config.js';
 
 export const PROTO = 1;
-const SNAP = 1 / 20, ROOM_EVERY = 2, AFTER = 6, SILENT = 10;
+const SNAP = 1 / 20, ROOM_EVERY = 2, AFTER = 6, SILENT = 10, GRACE = 15;
 const r1 = (v) => Math.round(v * 10) / 10, r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000;
 
 const bulletCode = (b, at) => ['f', b.id, b.owner.id, b.x, b.y, b.dx, b.dy, b.speed, b.r, b.bounces, b.look, b.seq || 0, r3(at), b.bounced ? 1 : 0];
@@ -34,6 +34,8 @@ export class Server {
     this.simT = 0;
     this.pending = [];
     this.away = new Set();
+    this.left = new Map();
+    this.keys = new Map();
     this.dirty = true;
     this.roomAt = -Infinity;
     this.endAt = 0;
@@ -45,18 +47,25 @@ export class Server {
     this.links.set(cid, { cid, id: null, rtt: 0, every: opt.every ?? SNAP, nextSnap: 0, ack: -1, seen: this.now() });
   }
 
-  disconnect(cid) {
+  disconnect(cid, quit = false) {
     const L = this.links.get(cid);
     if (!L) return;
     this.links.delete(cid);
-    if (L.id) this.gone(L.id);
+    if (L.id) this.gone(L.id, quit);
   }
 
-  gone(id) {
-    const seat = this.room.find(id);
+  gone(id, quit) {
+    const s = this.room.state, seat = this.room.find(id);
     if (!seat) return;
-    if (this.match && !this.match.over && seat.list === this.room.state.slots) { this.match.setAway(id, true); this.away.add(id); }
-    else this.room.apply(id, { type: 'leave' });
+    if (this.match && !this.match.over && seat.list === s.slots) {
+      this.match.setAway(id, true);
+      this.away.add(id);
+      if (s.host === id) {
+        const next = this.room.people().find((p) => p.id !== id && this.linkOf(p.id));
+        if (next) { s.host = next.id; this.room.fitStart(); }
+      }
+    } else if (quit) this.room.apply(id, { type: 'leave' });
+    else this.left.set(id, this.now() + GRACE);
     this.dirty = true;
   }
 
@@ -84,16 +93,23 @@ export class Server {
       case 'in':
         if (this.match && msg.w === this.wid) { this.match.report(L.id, msg); this.drainWorld(this.match.world, this.simT); }
         break;
-      case 'leave': this.disconnect(cid); break;
+      case 'sync':
+        if (this.match) { this.flush(); L.ack = -1; this.out([cid], this.worldMsg()); }
+        break;
+      case 'leave': this.disconnect(cid, true); break;
     }
   }
 
   hello(L, msg) {
-    const id = typeof msg.id === 'string' ? msg.id.slice(0, 40) : '';
+    const id = typeof msg.id === 'string' ? msg.id.slice(0, 40) : '', key = typeof msg.key === 'string' ? msg.key.slice(0, 40) : '';
     if (msg.proto !== PROTO) return this.out([L.cid], { t: 'bye', why: 'version' });
-    if (!id) return this.out([L.cid], { t: 'bye', why: 'id' });
+    const me = this.links.get('L');
+    if (!id || id.startsWith('bot-') || (L.cid !== 'L' && me && me.id === id) || (this.keys.has(id) && this.keys.get(id) !== key)) return this.out([L.cid], { t: 'bye', why: 'id' });
+    this.keys.set(id, key);
     const old = this.linkOf(id);
     if (old && old !== L) { this.out([old.cid], { t: 'bye', why: 'replaced' }); this.links.delete(old.cid); }
+    if (this.match) this.flush();
+    this.left.delete(id);
     if (this.room.find(id)) {
       if (this.match && this.away.has(id)) { this.match.setAway(id, false); this.away.delete(id); }
     } else if (!this.room.apply(id, { type: 'join', name: msg.name, reach: msg.reach })) return this.out([L.cid], { t: 'bye', why: 'full' });
@@ -152,6 +168,8 @@ export class Server {
     return {
       t: 'world', wid: this.wid, kind: this.room.state.kind, arena: m.arena.id, level: m.level, mode: m.mode, rules: m.rules, tank: this.cfg,
       roster: m.roster.map(({ id, name, team, bot }) => ({ id, name, team, bot: !!bot })),
+      held: m.held && m.decided ? (m.decided.home ? { fail: true, level: m.level, next: m.decided.next } : { clear: true, level: m.level, time: r1(m.decided.time) }) : null,
+      over: m.over ? { winner: m.winner, score: [...m.score], stats: [...m.players.values()].map((p) => [p.id, p.kills, p.deaths]) } : null,
       time: w.time, at, clock: m.clock, score: [...m.score], round: m.round, overtime: m.overtime,
       crates: [...w.crates],
       tanks: w.tanks.map((t) => [t.id, t.x, t.y, t.hull, t.turret, t.alive ? 1 : 0, t.epoch, t.shield]),
@@ -229,6 +247,7 @@ export class Server {
   tick() {
     const now = this.now(), m = this.match;
     for (const L of [...this.links.values()]) if (L.cid !== 'L' && now - L.seen > SILENT) { this.out([L.cid], { t: 'bye', why: 'timeout' }); this.disconnect(L.cid); }
+    for (const [id, at] of this.left) if (now >= at) { this.left.delete(id); if (!this.linkOf(id)) { this.room.apply(id, { type: 'leave' }); this.dirty = true; } }
     if (m) {
       let n = 0;
       if (m.paused) this.simT = now;
@@ -265,7 +284,7 @@ export class Server {
       this.roomAt = now;
       const ping = {};
       for (const L of this.links.values()) if (L.id) ping[L.id] = Math.round(L.rtt * 1000);
-      this.broadcast({ t: 'room', s: this.room.state, ping, away: [...this.away], pause: (m && m.paused) || null });
+      this.broadcast({ t: 'room', s: this.room.state, ping, away: [...this.away, ...this.left.keys()], pause: (m && m.paused) || null });
     }
   }
 }

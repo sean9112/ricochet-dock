@@ -10,8 +10,9 @@ const SKIN = ['player', 'foe', 'ally'];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export class Client {
-  constructor({ id, name, reach = 0, now, send }) {
+  constructor({ id, key = '', name, reach = 0, now, send }) {
     this.id = id;
+    this.key = key;
     this.name = name;
     this.reach = reach;
     this.paused = null;
@@ -40,7 +41,8 @@ export class Client {
     this.move = { x: 0, y: 0 };
   }
 
-  hello() { this.send({ t: 'hello', id: this.id, name: this.name, reach: this.reach, proto: PROTO }); }
+  hello() { this.send({ t: 'hello', id: this.id, key: this.key, name: this.name, reach: this.reach, proto: PROTO }); }
+  resync() { if (this.match) this.send({ t: 'sync' }); }
   act(a) { this.send({ t: 'act', a }); }
   leave() { this.send({ t: 'leave' }); }
 
@@ -97,7 +99,7 @@ export class Client {
     w.time = m.time;
     this.world = w;
     this.wid = m.wid;
-    this.match = { kind: m.kind, level: m.level, mode: m.mode, tank: m.tank, c: m.clock, h: m.at, score: m.score, round: m.round, overtime: m.overtime, over: null, held: null };
+    this.match = { kind: m.kind, level: m.level, mode: m.mode, tank: m.tank, c: m.clock, h: m.at, score: m.score, round: m.round, overtime: m.overtime, over: m.over || null, held: m.held || null };
     this.lastSnap = -Infinity;
     this.acc = 0;
     this.sent = null;
@@ -280,7 +282,7 @@ export class Client {
       if (!b.alive) continue;
       if (b.ghost) { if (now > b.ghost) b.ghost = 0; continue; }
       for (const t of w.tanks) {
-        if (!t.alive || (t === b.owner && !b.bounced) || (!w.friendlyFire && t.side === b.owner.side)) continue;
+        if (!t.alive || (t === b.owner && !b.bounced) || (t.side === b.owner.side && !w.ffOf(t.side))) continue;
         if (Math.hypot(t.x - b.x, t.y - b.y) < t.r + b.r - 1) { b.ghost = hold; break; }
       }
       if (!b.ghost) for (const m of w.mines) if (m.alive && Math.hypot(m.x - b.x, m.y - b.y) < b.r + MINE_HIT) { b.ghost = hold; break; }

@@ -376,6 +376,86 @@ function soak({ lat, jitter, loss, seed, mode = 'tdm', arena = 'container-yard',
   assert.equal(a.room.phase, 'lobby', '結束後回到房間');
 }
 
+{
+  const H = harness({ lat: 0.03, jitter: 0.01, seed: 21 });
+  const host = H.join('h', '房主');
+  H.run(0.2);
+  const a = H.join('a', '甲');
+  H.run(0.4);
+  const sent = [], send = H.server.send;
+  H.server.send = (cids, msg, fast) => { if (cids.includes('x')) sent.push(msg); send(cids, msg, fast); };
+  const knock = (id, key) => { sent.length = 0; H.server.connect('x'); H.server.receive('x', { t: 'hello', id, key, name: '冒牌', proto: PROTO }); H.server.disconnect('x'); return sent.find((m) => m.t === 'bye'); };
+  assert.equal(knock('id-a', 'wrong')?.why, 'id', '別人的 id 配上錯的金鑰要被拒絕');
+  assert.equal(knock('bot-1', '')?.why, 'id', '不能冒用電腦的 id');
+  H.run(0.3);
+  assert.ok(H.server.room.find('id-a') && H.server.linkOf('id-a'), '被冒用的玩家要留在房間裡');
+  host.act({ type: 'mode', mode: 'toString' });
+  host.act({ type: 'tank', key: 'constructor', value: 1 });
+  H.run(0.3);
+  assert.equal(host.room.mode, 'tdm', '不接受原型鏈上的模式名稱');
+  assert.ok(!Object.hasOwn(host.room.tank, 'constructor'), '不接受原型鏈上的性能名稱');
+  a.act({ type: 'ready', on: true });
+  H.run(0.3);
+  H.drop('a');
+  H.run(5);
+  assert.ok(host.room.slots.some((p) => p && p.id === 'id-a' && p.ready), '大廳短暫斷線要保留座位與準備');
+  assert.ok(host.away.includes('id-a'), '斷線中的玩家要標示離開');
+  const a2 = H.join('a', '甲');
+  H.run(0.5);
+  assert.ok(host.room.slots.some((p) => p && p.id === 'id-a' && p.ready), '回來後座位與準備都還在');
+  assert.ok(!host.away.includes('id-a'));
+  H.drop('a');
+  H.run(16);
+  assert.ok(!H.server.room.find('id-a'), '斷線超過寬限時間才離開房間');
+  const b = H.join('b', '乙');
+  H.run(0.4);
+  b.leave();
+  H.run(0.4);
+  assert.ok(!H.server.room.find('id-b'), '主動離開要立刻離開房間');
+  const c = H.join('c', '丙');
+  H.run(0.4);
+  c.act({ type: 'seat', slot: SEATS + 1 });
+  H.run(0.3);
+  c.act({ type: 'ready', on: true });
+  host.act({ type: 'host', to: 'id-c' });
+  H.run(0.3);
+  host.act({ type: 'ready', on: true });
+  H.run(0.3);
+  c.act({ type: 'start' });
+  H.run(4);
+  assert.ok(H.server.match, '新房主可以開始');
+  H.drop('c');
+  H.run(0.5);
+  assert.equal(host.room.host, 'id-h', '房主在比賽中斷線要把房主交給還在線上的人');
+  host.resync();
+  H.run(0.3);
+  const live = H.server.match.world.bullets.filter((x) => x.alive).length;
+  assert.ok(Math.abs(host.world.bullets.filter((x) => x.alive).length - live) <= 2, '重新同步後子彈數要對得上');
+}
+
+{
+  const H = harness({ lat: 0.03, jitter: 0.01, seed: 22, kind: 'coop' });
+  const host = H.join('h', '房主');
+  H.run(0.2);
+  const a = H.join('a', '甲');
+  H.run(0.4);
+  host.act({ type: 'ff', on: false });
+  a.act({ type: 'ready', on: true });
+  H.run(0.3);
+  host.act({ type: 'start' });
+  H.run(COOP.delay + 0.5);
+  const w = H.server.match.world;
+  assert.ok(!w.ffOf(0) && w.ffOf(1), '雙人冒險關閉友傷時，敵人之間仍然打得到');
+  for (const t of w.enemies) w.kill(t, H.server.match.tankOf('id-a'));
+  H.run(0.5);
+  assert.ok(H.server.worldMsg().held?.clear, '過關等待中重新連線也要知道已過關');
+  H.drop('a');
+  H.run(0.3);
+  const a2 = H.join('a', '甲');
+  H.run(0.5);
+  assert.ok(a2.match && a2.match.held && a2.match.held.clear, '過關等待中重新連線要還原過關狀態');
+}
+
 console.log('延遲     抖動  掉包  模式  擊毀  子彈誤差 p50/p99/max   漏看子彈  多看子彈  自己位置誤差 p99');
 const cases = [
   { lat: 0.02, jitter: 0.01, loss: 0, seed: 11 },
