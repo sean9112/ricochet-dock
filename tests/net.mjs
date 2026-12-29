@@ -150,7 +150,7 @@ function pilot(seed) {
   H.run(0.4);
   const a = H.join('a', 'a');
   H.run(0.5);
-  host.act({ type: 'arena', arena: 'harbor-lanes' });
+  host.act({ type: 'arena', arena: 'container-yard' });
   H.run(0.4);
   a.act({ type: 'ready', on: true });
   H.run(0.4);

@@ -9,6 +9,8 @@ import { portrait } from './sprites.js';
 import { seeded, pan, pips } from './util.js';
 import { ic } from './icons.js';
 import { createMulti } from './multi.js';
+import { createHaptics } from './haptics.js';
+import { createInstall, iOS, standalone } from './install.js';
 import { t, localize, FONT_URL, FONT_FAMILY, tankName, levelName, zoneName, LANG, LANG_PICK, LANG_NAMES, AUTO_LANG, setLang } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -20,7 +22,8 @@ const TOTAL = LEVELS.length;
 const SONG = ['day', 'dusk', 'night'];
 
 const KEY = 'ricochet-dock-2';
-const save = Object.assign({ unlocked: 0, best: {}, run: null, seen: '', sfx: true, music: true, guide: true, ctrl: 'tap', triAim: 'swipe', muted: false }, (() => {
+const haptics = createHaptics();
+const save = Object.assign({ unlocked: 0, best: {}, run: null, seen: '', sfx: true, music: true, guide: true, vibe: true, ctrl: 'tap', triAim: 'swipe', muted: false }, (() => {
   try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
 })());
 if (save.ctrlV !== 2 || !['tri', 'tap', 'twin'].includes(save.ctrl)) { save.ctrl = 'tap'; save.ctrlV = 2; }
@@ -252,7 +255,7 @@ function chip(kind, n, size) {
   return s;
 }
 
-const PANELS = ['levels', 'codex', 'settings', 'mpName', 'adventure'];
+const PANELS = ['levels', 'codex', 'settings', 'mpName', 'adventure', 'install'];
 const tally = (tanks) => { const n = {}; for (const t of tanks) n[t.kind] = (n[t.kind] || 0) + 1; return n; };
 const byOrder = (a, b) => ORDER.indexOf(a) - ORDER.indexOf(b);
 let hudKey = '';
@@ -293,6 +296,7 @@ function events(w, quiet) {
   for (const ev of w.events) {
     view.handle(ev);
     if (quiet) continue;
+    haptics.event(ev, p);
     const pp = ev.x === undefined ? 0 : pan(ev.x, W);
     const near = p && ev.x !== undefined ? Math.max(0.45, 1 - Math.hypot(ev.x - p.x, ev.y - p.y) / 900) : 1;
     switch (ev.e) {
@@ -446,10 +450,6 @@ addEventListener('pointerdown', () => audio.unlock(), true);
 addEventListener('blur', () => { if (mode === 'play' && !fullBusy) setMode('pause'); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play') setMode('pause'); });
 
-const UA = navigator.userAgent;
-const iOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
-const installed = matchMedia('(display-mode: fullscreen), (display-mode: standalone)');
-const standalone = () => navigator.standalone === true || installed.matches;
 const fullEl = () => document.fullscreenElement || document.webkitFullscreenElement;
 const canFull = !iOS && !!(root.requestFullscreen || root.webkitRequestFullscreen);
 let fullBusy = false;
@@ -474,7 +474,8 @@ async function toggleFull() {
 }
 document.addEventListener('fullscreenchange', () => { syncFull(); settle(); });
 document.addEventListener('webkitfullscreenchange', () => { syncFull(); settle(); });
-installed.addEventListener('change', syncFull);
+const installer = createInstall({ list: $('installSteps'), open: () => { $('install').hidden = false; }, change: () => { syncFull(); syncInstall(); } });
+function syncInstall() { $('btnInstall').hidden = !installer.available; }
 
 let settleTimers = [];
 function unscroll() {
@@ -517,6 +518,7 @@ function syncToggles() {
   audio.sfx = save.sfx;
   audio.music = save.music;
   audio.muted = save.muted;
+  haptics.on = save.vibe;
   $('btnSound').classList.toggle('muted', save.muted);
 }
 function restart() {
@@ -528,6 +530,7 @@ function restart() {
 const on = (id, fn, sound = 'click') => $(id).addEventListener('click', (e) => { audio.unlock(); audio.play(sound); fn(e); });
 on('btnSound', () => { toggleMute(); $('btnSound').blur(); });
 on('btnFull', () => { toggleFull(); $('btnFull').blur(); });
+on('btnInstall', () => { audio.play('click'); installer.go(); $('btnInstall').blur(); });
 on('btnPause', () => (mode === 'net' ? multi.menu() : pause()));
 $('btnMine').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); audio.unlock(); input.mine(); });
 on('btnResume', () => setMode('play'));
@@ -597,7 +600,7 @@ for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('c
 for (const p of PANELS.map($)) p.addEventListener('click', (e) => { if (e.target === p) p.hidden = true; });
 
 const multi = createMulti({
-  $, audio, save, W, SONG,
+  $, audio, haptics, save, W, SONG,
   get view() { return view; }, get input() { return input; }, get mode() { return mode; },
   setMode, layout, showCard, hideCard, goTitle, goLobby, aimPoint, on, shots, levelCard, clearCard, foesBar, setLayers, unlock, meet,
   reach: () => unlocked(),
@@ -606,6 +609,8 @@ const multi = createMulti({
 
 syncToggles();
 syncFull();
+syncInstall();
+if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 let blank = false, healTimer = 0, heals = [];
 const glLost = () => { const gl = game && game.renderer && game.renderer.gl; return !!(gl && gl.isContextLost()); };
@@ -657,8 +662,9 @@ function boot(scene) {
   input.ctrl = save.ctrl;
   input.triAim = save.triAim;
   input.on('pause', pause);
-  input.on('touch', (on) => { body.classList.toggle('touch', on); layout(true); });
+  input.on('touch', (on) => { body.classList.toggle('touch', on); haptics.touch = on; layout(true); });
   body.classList.toggle('touch', input.touch);
+  haptics.touch = input.touch;
   view.onFrame = frame;
   resize();
   goTitle();

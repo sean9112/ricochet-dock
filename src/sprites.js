@@ -348,12 +348,11 @@ export function portrait(kind, size) {
   const c = document.createElement('canvas'), dpr = Math.min(3, window.devicePixelRatio || 1) * 1.5;
   c.width = c.height = Math.round(size * dpr);
   c.style.width = c.style.height = size + 'px';
-  const g = c.getContext('2d'), k = (size / 46) * dpr;
+  const box = 54, g = c.getContext('2d'), k = (size / box) * dpr;
   g.scale(k, k);
   const spr = new TankSprite(kind, k);
-  const sz = 46;
-  const t = { x: sz / 2, y: sz / 2 + 4, hull: -0.6, turret: -0.6 };
-  g.globalAlpha = 0.25; g.fillStyle = '#000'; g.beginPath(); g.ellipse(t.x + 2, t.y + 3, sz * 0.36, sz * 0.26, 0, 0, TAU); g.fill(); g.globalAlpha = 1;
+  const t = { x: box / 2 - 0.2, y: box / 2 + 2.5, hull: -0.6, turret: -0.6 };
+  g.globalAlpha = 0.25; g.fillStyle = '#000'; g.beginPath(); g.ellipse(t.x + 2, t.y + 3, 16.5, 12, 0, 0, TAU); g.fill(); g.globalAlpha = 1;
   drawTank(g, spr, t);
   return c;
 }

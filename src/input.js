@@ -2,7 +2,7 @@ const MOVE = {
   KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1],
   KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
 };
-const REACH = 52, TURN = 0.007, FIRE_AT = 0.6;
+const REACH = 52, TURN = 0.007, FIRE_AT = 0.78;
 
 export function createInput(canvas, stickEl) {
   const held = new Set();
@@ -11,7 +11,7 @@ export function createInput(canvas, stickEl) {
   const stick = { id: null, ox: 0, oy: 0, x: 0, y: 0, el: stickEl, zone: zoneL };
   const rs = { id: null, ox: 0, oy: 0, x: 0, y: 0, el: document.getElementById('stickR'), zone: document.getElementById('zoneR') };
   let reach = REACH;
-  const fit = () => { reach = Math.round(Math.max(56, Math.min(84, Math.min(innerWidth, innerHeight) * 0.16))); rs.el.style.setProperty('--reach', `${reach}px`); };
+  const fit = () => { reach = Math.round(Math.max(64, Math.min(96, Math.min(innerWidth, innerHeight) * 0.19))); rs.el.style.setProperty('--reach', `${reach}px`); };
   fit();
   addEventListener('resize', fit);
   const inZone = (el, x, y) => { const r = el.getBoundingClientRect(); return r.width > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };

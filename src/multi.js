@@ -544,6 +544,7 @@ export function createMulti(ctx) {
     const p = w.player, view = ctx.view;
     for (const ev of w.events) {
       view.handle(ev);
+      ctx.haptics.event(ev, p);
       const pp = ev.x === undefined ? 0 : pan(ev.x, W);
       const near = p && ev.x !== undefined ? Math.max(0.45, 1 - Math.hypot(ev.x - p.x, ev.y - p.y) / 900) : 0.8;
       switch (ev.e) {

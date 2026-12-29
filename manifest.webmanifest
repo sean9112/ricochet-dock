@@ -1,4 +1,5 @@
 {
+  "id": "./",
   "name": "Ricochet Dock",
   "short_name": "Ricochet Dock",
   "description": "A top-down tank shooter where bullets ricochet between shipping containers.",

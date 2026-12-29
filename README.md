@@ -24,7 +24,9 @@
   - 地雷一律會炸到自己和隊友；重生後有 1.5 秒保護
   - 斷線會自動重連，斷線期間由電腦接手；手機切到主畫面或其他 App 再回來時也會自動連回。開房的人關掉頁面或離開，房間就會關閉
 - 介面支援英文、繁體中文、簡體中文、日文、韓文，依瀏覽器語言自動切換，其他語言顯示英文；也可以在標題畫面的設定裡手動選擇；網址加 `?lang=ja` 這類參數可以暫時指定語言
-- 支援鍵盤滑鼠、手把與觸控；手機請橫向遊玩（直向時會提示轉向），也可以加入主畫面以全螢幕遊玩
+- 支援鍵盤滑鼠、手把與觸控；手機請橫向遊玩（直向時會提示轉向）
+- 手機與平板的標題畫面右上角有「安裝」按鈕：Android 的 Chrome 直接跳出安裝視窗；iPhone、iPad 與其他瀏覽器顯示該瀏覽器的步驟圖示（iOS 26 的 Safari 會多一步「更多」）；在 LINE、Facebook 等 App 裡開啟時改為提示用外部瀏覽器開啟（LINE 可一鍵切換）。已安裝時不顯示
+- 手機在開火、擊中、附近爆炸與被擊毀時會震動，可在設定關閉。Android 用 Vibration API；iPhone 的 Safari 沒有這個 API，改用系統開關的觸覺回饋，是否有效依 iOS 版本而定
 - 以 [Phaser 4](https://phaser.io) 繪製，音效與配樂全部由 Web Audio 即時合成
 
 ## 執行
@@ -71,6 +73,7 @@ python3 -m http.server 8000
 | `src/multi.js` | 多人畫面：名稱、建立或加入房間、大廳、雙人冒險與對戰的 HUD、暫停、結算 |
 | `src/main.js` | 單人流程：標題、關卡、存檔、HUD、設定；畫面被系統清掉（WebGL 遺失）時重建 |
 | `src/input.js` | 鍵盤、滑鼠、手把與三種觸控操作 |
+| `src/haptics.js`、`src/install.js`、`sw.js` | 手機震動；依平台與瀏覽器顯示的安裝指引；網路優先、離線時退回快取的 service worker（Android 安裝視窗需要） |
 | `src/stage.js`、`src/bake.js`、`src/sprites.js`、`src/effects.js` | Phaser 場景、預先繪製的地面與物件、戰車圖、粒子特效 |
 | `src/audio.js`、`src/music.js` | 合成音效與依戰車變化的配樂 |
 | `src/lang.js`、`src/i18n.js`、`src/icons.js` | 五種語言的介面文字、語言偵測與字型、介面圖示 |
