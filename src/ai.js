@@ -30,8 +30,8 @@ function aim(w, t, tgt, dt) {
     t.turret = turnTo(t.turret, b.plan.ang, ty.turret * dt);
     if (ty.snipe && Math.abs(wrap(t.turret - b.plan.ang)) < 0.05) t.turret = b.plan.ang;
     if (t.cool <= 0 && t.live < ty.max && Math.abs(wrap(t.turret - b.plan.ang)) < 0.05) {
-      const g = (w.rng() + w.rng() - w.rng() - w.rng()) * 0.7;
-      if (w.fire(t, t.turret + g * ty.err)) {
+      const g = (w.rng() + w.rng() - w.rng() - w.rng()) * 0.7, a = t.turret + g * ty.err;
+      if (clear(w, t, w.trace(t.x, t.y, a, ty.gun.bounces, 4000, ty.gun.r), ty.gun, tgt) && w.fire(t, a)) {
         b.plan = null; t.cool += w.rng() * 0.08;
       }
     }
@@ -124,24 +124,31 @@ function judge(w, t, ang, tgt, wp, lead, slack = 0) {
     const [miss, along] = closest(s, tgt, wp, lead);
     if (miss < tgt.r + wp.r + 1 + slack) { first = s.len + along; break; }
   }
-  if (!first) return 0;
+  return first && clear(w, t, segs, wp, tgt) ? first : 0;
+}
+
+function clear(w, t, segs, wp, tgt) {
   for (let k = 0; k < segs.length; k++) {
     const s = segs[k];
     for (const o of w.tanks) {
       if (!w.friendlyFire || !o.alive || o === tgt || o.team !== t.team || (o === t && k === 0)) continue;
-      for (const T of [0, 0.4, 0.8]) {
+      const near = (T) => {
         const ox = o.x + o.vx * T, oy = o.y + o.vy * T;
         const q = Math.max(0, Math.min(s.d, (ox - s.x) * s.dx + (oy - s.y) * s.dy));
-        if (Math.hypot(s.x + s.dx * q - ox, s.y + s.dy * q - oy) < o.r + wp.r + 12) return 0;
-      }
+        return [Math.hypot(s.x + s.dx * q - ox, s.y + s.dy * q - oy), (s.len + q) / wp.speed];
+      };
+      if (near(0)[0] < o.r + wp.r + 12) return false;
+      let T = s.len / wp.speed, d = 0;
+      for (let i = 0; i < 3; i++) [d, T] = near(T);
+      if (d < o.r + wp.r + 12 + Math.min(T, 2) * o.type.speed * 0.25) return false;
     }
     for (const m of w.mines) {
       const q = Math.max(0, Math.min(s.d, (m.x - s.x) * s.dx + (m.y - s.y) * s.dy));
       if (Math.hypot(s.x + s.dx * q - m.x, s.y + s.dy * q - m.y) > wp.r + MINE_HIT + 3) continue;
-      if (w.tanks.some((o) => o.alive && o.team === t.team && Math.hypot(o.x - m.x, o.y - m.y) < BLAST_R + 16)) return 0;
+      if (w.tanks.some((o) => o.alive && o.team === t.team && Math.hypot(o.x - m.x, o.y - m.y) < BLAST_R + 16)) return false;
     }
   }
-  return first;
+  return true;
 }
 
 function watch(w, t) {

@@ -474,7 +474,7 @@ async function toggleFull() {
 }
 document.addEventListener('fullscreenchange', () => { syncFull(); settle(); });
 document.addEventListener('webkitfullscreenchange', () => { syncFull(); settle(); });
-const installer = createInstall({ list: $('installSteps'), open: () => { $('install').hidden = false; }, change: () => { syncFull(); syncInstall(); } });
+const installer = createInstall({ list: $('installSteps'), open: () => { $('install').hidden = false; }, change: () => { syncFull(); syncInstall(); if (!installer.available) $('install').hidden = true; } });
 function syncInstall() { $('btnInstall').hidden = !installer.available; }
 
 let settleTimers = [];
@@ -671,6 +671,7 @@ function boot(scene) {
   const invite = () => { const m = /^#room=([0-9A-Za-z]{4})$/.exec(location.hash); if (m && !multi.active && mode === 'title') multi.open(m[1].toUpperCase()); };
   invite();
   addEventListener('hashchange', invite);
+  if (installer.mobile && installer.available && !/^#room=/.test(location.hash)) installer.show();
   body.classList.add('ready');
   if (!fontsReady) fontWait.then(() => { if (view) view.stale = true; layout(true); });
 }

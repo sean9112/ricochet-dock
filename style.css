@@ -224,7 +224,7 @@ body:not([data-mode=title]) #btnInstall, body:not(.touch) #btnInstall { display:
 #installSteps b { font: 900 15px/1.25 var(--font); color: var(--ink); text-wrap: balance; }
 #installSteps li.out { padding: 0; min-width: 0; max-width: none; background: none; border: 0; box-shadow: none; }
 #installSteps li.out::before { display: none; }
-#installSteps .out a { display: flex; align-items: center; gap: 10px; padding: 12px 22px; text-decoration: none; color: var(--ink); background: var(--pink); border: var(--edge); border-radius: 12px; box-shadow: var(--drop); }
+#installSteps .out :is(a, button) { display: flex; align-items: center; gap: 10px; padding: 12px 22px; text-decoration: none; color: var(--ink); background: var(--pink); border: var(--edge); border-radius: 12px; box-shadow: var(--drop); }
 #installSteps .out svg { width: 28px; height: 28px; color: var(--ink); }
 button.close { width: 42px; min-height: 42px; padding: 9px; border-radius: 50%; }
 

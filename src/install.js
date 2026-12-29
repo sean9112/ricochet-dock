@@ -35,26 +35,29 @@ function outside() {
 }
 
 export function createInstall({ list, open, change }) {
-  let deferred = null;
-  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; change(); });
-  addEventListener('appinstalled', () => { deferred = null; change(); });
-  installed.addEventListener('change', change);
-  const render = () => {
-    if (line) { list.innerHTML = `<li class="out"><a class="go" href="${outside()}">${glyph('globe')}<b>${t(iOS ? 'gSafari' : 'gBrowser')}</b></a></li>`; return; }
-    list.innerHTML = steps().map(([g, k]) => `<li><span>${glyph(g)}</span><b>${t(k)}</b></li>`).join('');
+  let deferred = null, done = false;
+  const shown = () => !list.closest('.panel').hidden;
+  const prompt = async () => {
+    const d = deferred;
+    deferred = null;
+    try { await d.prompt(); if ((await d.userChoice).outcome === 'accepted') done = true; } catch {}
+    if (shown()) render();
+    change();
   };
+  const render = () => {
+    if (deferred) list.innerHTML = `<li class="out"><button class="go" type="button">${glyph('add')}<b>${t('install')}</b></button></li>`;
+    else if (line) list.innerHTML = `<li class="out"><a class="go" href="${outside()}">${glyph('globe')}<b>${t(iOS ? 'gSafari' : 'gBrowser')}</b></a></li>`;
+    else list.innerHTML = steps().map(([g, k]) => `<li><span>${glyph(g)}</span><b>${t(k)}</b></li>`).join('');
+    const b = list.querySelector('button');
+    if (b) b.addEventListener('click', prompt);
+  };
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; if (shown()) render(); change(); });
+  addEventListener('appinstalled', () => { deferred = null; done = true; change(); });
+  installed.addEventListener('change', change);
   return {
-    get available() { return !standalone() && (iOS || android || !!deferred); },
-    async go() {
-      if (deferred) {
-        const d = deferred;
-        deferred = null;
-        try { await d.prompt(); await d.userChoice; } catch {}
-        change();
-        return;
-      }
-      render();
-      open();
-    },
+    mobile: iOS || android,
+    get available() { return !done && !standalone() && (iOS || android || !!deferred); },
+    show() { render(); open(); },
+    go() { if (deferred) prompt(); else { render(); open(); } },
   };
 }
