@@ -43,7 +43,7 @@ export class Client {
   hello() { this.send({ t: 'hello', id: this.id, key: this.key, name: this.name, reach: this.reach, proto: PROTO }); }
   resync() { if (this.match) this.send({ t: 'sync' }); }
   act(a) { this.send({ t: 'act', a }); }
-  leave() { this.send({ t: 'leave' }); }
+  leave(soft = false) { this.send({ t: 'leave', soft }); }
 
   hostNow() { return this.now() + (this.offset ?? 0); }
   display() { return this.hostNow() + this.rtt / 2; }

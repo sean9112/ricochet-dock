@@ -3,7 +3,7 @@ import { STEP, CELL, COLS } from './config.js';
 import { clamp } from './util.js';
 
 export const PROTO = 1;
-const SNAP = 1 / 20, ROOM_EVERY = 2, AFTER = 6, SILENT = 10, GRACE = 15;
+const SNAP = 1 / 20, ROOM_EVERY = 2, AFTER = 6, SILENT = 10, GRACE = 30;
 const r1 = (v) => Math.round(v * 10) / 10, r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000;
 
 const bulletCode = (b, at) => ['f', b.id, b.owner.id, b.x, b.y, b.dx, b.dy, b.speed, b.r, b.bounces, b.look, b.seq || 0, r3(at), b.bounced ? 1 : 0];
@@ -97,7 +97,7 @@ export class Server {
       case 'sync':
         if (this.match) { this.flush(); L.ack = -1; this.out([cid], this.worldMsg()); }
         break;
-      case 'leave': this.disconnect(cid, true); break;
+      case 'leave': this.disconnect(cid, !msg.soft); break;
     }
   }
 
@@ -142,6 +142,8 @@ export class Server {
     this.cfg = this.room.coop ? null : { ...this.room.state.tank };
     this.match = this.room.createMatch(null, { rng: this.rng, net: true });
     this.away = new Set();
+    for (const id of this.left.keys()) if (this.room.find(id)?.list === this.room.state.slots) { this.match.setAway(id, true); this.away.add(id); }
+    this.left.clear();
     this.simT = this.now();
     this.endAt = 0;
     this.pending = [];

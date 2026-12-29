@@ -48,6 +48,23 @@ const session = (() => {
   } catch { return make(); }
 })();
 
+const SEAT_KEY = 'ricochet-dock-seats', SEAT_LIFE = 30 * 60e3, SEAT_IDLE = 4000;
+function seats(fn) {
+  try {
+    let all = JSON.parse(localStorage.getItem(SEAT_KEY));
+    if (!all || typeof all !== 'object') all = {};
+    const t = Date.now();
+    for (const k of Object.keys(all)) if (!(t - all[k].beat < SEAT_LIFE)) delete all[k];
+    const out = fn(all, t);
+    localStorage.setItem(SEAT_KEY, JSON.stringify(all));
+    return out;
+  } catch { return undefined; }
+}
+const claim = (code) => seats((all, t) => {
+  const s = all[code];
+  return s && typeof s.id === 'string' && typeof s.key === 'string' && (s.free || t - s.beat > SEAT_IDLE) ? { id: s.id, key: s.key } : null;
+}) || session;
+
 let peerLoad = null;
 const loadPeer = () => peerLoad || (peerLoad = new Promise((resolve, reject) => {
   if (typeof Peer !== 'undefined') return resolve();
@@ -98,13 +115,13 @@ export function createMulti(ctx) {
 
   function busy(on) { for (const id of ['mpCreate', 'mpJoin', 'mpRename']) $(id).disabled = on; }
 
-  function makeClient(send) {
+  function makeClient(send, who = session) {
     token++;
     parked = false;
     leaving = false;
     clearTimeout(retryTimer);
     retry = 0; lostAt = 0;
-    client = new Client({ id: session.id, key: session.key, name: myName(), reach: ctx.reach(), now, send });
+    client = new Client({ id: who.id, key: who.key, name: myName(), reach: ctx.reach(), now, send });
     lastWorld = null; lobbyKey = ''; dead = null; overAt = 0;
   }
 
@@ -134,7 +151,7 @@ export function createMulti(ctx) {
     busy(true); msg(T('connecting'));
     try {
       await loadPeer();
-      makeClient((m, fast) => link && link.send(m, fast));
+      makeClient((m, fast) => link && link.send(m, fast), claim(c));
       code = c;
       await connect();
       enter();
@@ -233,7 +250,11 @@ export function createMulti(ctx) {
     } catch {}
   }
 
+  const beat = (free = false) => { if (client && code && stage !== 'off') seats((all, t) => { all[code] = { id: client.id, key: client.key, beat: t, free }; }); };
+  setInterval(beat, 1000);
+
   function quit(text) {
+    if (!text && client && code) seats((all) => { if (all[code] && all[code].id === client.id) delete all[code]; });
     leaving = true;
     token++;
     clearTimeout(retryTimer);
@@ -722,7 +743,8 @@ export function createMulti(ctx) {
     if (!client) return;
     if (hosting) return quit();
     clearTimeout(retryTimer);
-    if (link) { client.leave(); const l = link; link = null; l.close(); }
+    beat(true);
+    if (link) { client.leave(true); const l = link; link = null; l.close(); }
     parked = true;
   });
   addEventListener('pageshow', (e) => { if (e.persisted && parked && client && !leaving) { parked = false; retry = 0; lost('parked'); } });
