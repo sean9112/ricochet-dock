@@ -9,7 +9,7 @@ import { portrait } from './sprites.js';
 import { seeded, pan, pips } from './util.js';
 import { ic } from './icons.js';
 import { createMulti } from './multi.js';
-import { t, localize, FONT_URL, FONT_FAMILY, tankName, levelName, zoneName } from './i18n.js';
+import { t, localize, FONT_URL, FONT_FAMILY, tankName, levelName, zoneName, LANG, LANG_PICK, LANG_NAMES, AUTO_LANG, setLang } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 localize();
@@ -429,7 +429,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyP' || e.code === 'Escape') {
     if (e.code === 'KeyP' && e.target && e.target.tagName === 'INPUT') return;
     const open = ['levels', 'codex', 'settings', 'mpName', 'adventure'].find((id) => !$(id).hidden);
-    if (open) { $(open).hidden = true; audio.play('back'); }
+    if (open) { $(open).hidden = true; audio.play('back'); document.activeElement?.blur(); }
     else if (mode === 'net') multi.menu();
     else pause();
   } else if (!(e.target && e.target.tagName === 'INPUT')) {
@@ -504,10 +504,10 @@ const CTRL = { tap: 'ctrlTap', tri: 'ctrlTri', twin: 'ctrlTwin' };
 function syncToggles() {
   for (const b of document.querySelectorAll('[data-set]')) {
     const k = b.dataset.set;
-    if (k === 'ctrl') { b.innerHTML = `<small>${t('ctrl')}</small>${t(CTRL[save.ctrl])}`; continue; }
     b.setAttribute('aria-pressed', String(save[k]));
     b.textContent = t(k);
   }
+  for (const b of document.querySelectorAll('[data-pick]')) b.setAttribute('aria-pressed', String(b.dataset.pick === save.ctrl));
   if (input) input.ctrl = save.ctrl;
   document.body.dataset.ctrl = save.ctrl;
   $('ctrlTip').innerHTML = t('ctrlTip', { mode: `<b>${t(CTRL[save.ctrl])}</b>` });
@@ -533,15 +533,20 @@ on('btnAgain', () => { if (performance.now() - resultAt > 800 && again) again();
 for (const b of document.querySelectorAll('[data-set]')) b.addEventListener('click', () => {
   const k = b.dataset.set;
   audio.unlock(); audio.play('click');
-  if (k === 'ctrl') {
-    const order = Object.keys(CTRL);
-    save.ctrl = order[(order.indexOf(save.ctrl) + 1) % order.length];
-    store(); syncToggles(); input.clear();
-    if (mode !== 'title') layout(true);
-    return;
-  }
   save[k] = !save[k]; store(); syncToggles();
 });
+for (const b of document.querySelectorAll('[data-pick]')) b.addEventListener('click', () => {
+  audio.unlock(); audio.play('click');
+  if (save.ctrl === b.dataset.pick) return;
+  save.ctrl = b.dataset.pick;
+  store(); syncToggles(); input.clear();
+  if (mode !== 'title') layout(true);
+});
+for (const el of document.querySelectorAll('[data-ic]')) el.insertAdjacentHTML('afterbegin', ic(el.dataset.ic));
+$('langPick').innerHTML = [['auto', t('langAuto', { name: LANG_NAMES[AUTO_LANG] })], ...Object.entries(LANG_NAMES)]
+  .map(([v, n]) => `<option value="${v}" lang="${v === 'auto' ? LANG : v}">${n}</option>`).join('');
+$('langPick').value = LANG_PICK;
+$('langPick').addEventListener('change', (e) => { if (!$('settings').hidden && e.target.value !== LANG_PICK) setLang(e.target.value); });
 on('btnSettings', () => { $('settings').hidden = false; });
 on('btnAdventure', () => { $('adventure').hidden = false; $('btnStart').focus(); });
 on('btnVersus', () => multi.open('', 'versus'));
@@ -583,7 +588,7 @@ on('btnCodex', () => {
   }
   $('codex').hidden = false;
 });
-for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => { audio.play('back'); b.closest('.panel').hidden = true; });
+for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => { audio.play('back'); b.closest('.panel').hidden = true; document.activeElement?.blur(); });
 for (const p of [$('levels'), $('codex'), $('settings'), $('mpName'), $('adventure')]) p.addEventListener('click', (e) => { if (e.target === p) p.hidden = true; });
 
 const multi = createMulti({

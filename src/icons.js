@@ -18,5 +18,7 @@ export const ICON = {
   x: 'M6.5 6.5l11 11M17.5 6.5l-11 11',
   flag: 'M6 21V4M6 4h11l-2.5 4L17 12H6',
   you: 'M5 7h14l-7 10z',
+  touch: 'M9 11V5.5a1.5 1.5 0 0 1 3 0V11M12 10V9a1.5 1.5 0 0 1 3 0v2M15 10.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-.5a5.5 5.5 0 0 1-4.4-2.2L4.5 15.3a1.6 1.6 0 0 1 2.4-2.1L9 15',
+  globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9S14.5 18.4 12 21M12 3c-2.5 2.6-3.7 5.6-3.7 9s1.2 6.4 3.7 9',
 };
 export const ic = (k) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path class="line" d="${ICON[k]}"/></svg>`;

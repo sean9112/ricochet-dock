@@ -78,7 +78,7 @@ export function createMulti(ctx) {
   function nameOk(e) {
     e.preventDefault();
     const name = $('mpNameInput').value.trim().slice(0, 12);
-    if (!name) { $('mpNameInput').focus(); return; }
+    if (!name) { const el = $('mpNameInput'); el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); el.focus(); return; }
     try { localStorage.setItem(NAME_KEY, name); } catch {}
     $('mpWho').textContent = name;
     $('mpNameForm').hidden = true;
@@ -178,6 +178,12 @@ export function createMulti(ctx) {
     hiddenAt = 0;
   });
 
+  const box = () => document.querySelector('#lobby .lobby');
+  const cue = () => { const b = box(); b.classList.toggle('more', b.scrollTop + b.clientHeight < b.scrollHeight - 12); };
+  const top = () => { box().scrollTop = 0; requestAnimationFrame(cue); };
+  box().addEventListener('scroll', cue, { passive: true });
+  addEventListener('resize', () => { if (stage === 'lobby') cue(); });
+
   function enter() {
     $('mpName').hidden = true;
     stage = 'lobby';
@@ -188,6 +194,7 @@ export function createMulti(ctx) {
     $('lbLeave').textContent = T(hosting ? 'closeRoom' : 'leave');
     try { history.replaceState(null, '', '#room=' + code); } catch {}
     renderLobby(true);
+    top();
   }
 
   async function wake(on) {
@@ -229,6 +236,7 @@ export function createMulti(ctx) {
   const nameOf = (id) => { const p = find(id); return p ? botName(p) : T('player'); };
 
   function renderLobby(force) {
+    if (stage === 'lobby') requestAnimationFrame(cue);
     const r = client && client.room;
     if (!r) return;
     const key = JSON.stringify([r, client.ping, client.away]);
@@ -496,6 +504,7 @@ export function createMulti(ctx) {
     ctx.setMode('lobby');
     ctx.goLobby();
     renderLobby(true);
+    top();
   }
 
   function result() {
