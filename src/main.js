@@ -226,7 +226,7 @@ function advance() {
   const lv = run.level, cp = CHECK(lv);
   save.run = { level: cp, lives: START_LIVES };
   store();
-  finish(t('over'), t('overText', { n: lv + 1, name: levelName(lv) }), [['weapon', t('kills'), run.kills], ['flag', t('reached'), lv + 1], ['burst', t('deaths'), run.deaths]], t('retryFrom', { n: cp + 1 }), () => startRun(cp));
+  finish(t('over'), t('overText', { n: lv + 1, name: levelName(lv) }), [[t('kills'), run.kills], [t('reached'), lv + 1], [t('deaths'), run.deaths]], t('retryFrom', { n: cp + 1 }), () => startRun(cp));
 }
 
 let again = null, resultAt = 0;
@@ -234,7 +234,7 @@ function finish(title, text, stats, label, action) {
   hideCard();
   $('resTitle').textContent = title;
   $('resText').textContent = text;
-  $('resStats').innerHTML = stats.map(([i, k, v]) => `<div title="${k}"><dt aria-label="${k}">${ic(i)}</dt><dd>${v}</dd></div>`).join('');
+  $('resStats').innerHTML = stats.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   $('btnAgain').textContent = label;
   again = action;
   setMode('result');

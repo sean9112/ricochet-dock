@@ -249,8 +249,7 @@ body:not(.touch) .touchOnly, body:not([data-ctrl=tri]) .triOnly { display: none;
 #resStats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 #resStats:empty { display: none; }
 #resStats div { padding: 8px 4px; background: #fff; border: var(--edge); border-radius: 8px; box-shadow: inset 0 -3px 0 rgba(42, 48, 98, .08); }
-#resStats dt { display: flex; justify-content: center; color: var(--soft); }
-#resStats dt .ic { width: 20px; height: 20px; color: var(--soft); }
+#resStats dt { font-size: 14px; font-weight: 800; line-height: 1.25; color: var(--soft); overflow-wrap: anywhere; }
 #resStats dd { font-size: 22px; font-weight: 900; color: var(--ink); }
 .acts { position: sticky; bottom: -26px; display: grid; gap: 10px; margin: 0 -24px -26px; padding: 10px 24px 26px; background: var(--paper); }
 
