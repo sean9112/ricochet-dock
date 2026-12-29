@@ -7,7 +7,7 @@ export const MODES = {
   tdm: { time: 300, respawn: 3 },
   rounds: { round: 150, target: 6, lead: 2, settle: 2, gap: 3 },
 };
-export const COOP = { delay: 2.4, clear: 2.8, fail: 3.5 };
+export const COOP = { delay: 2.4, clear: 3.4, fail: 3.5 };
 
 export class Match {
   constructor(arena, roster, opt = {}) {

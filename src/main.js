@@ -193,7 +193,7 @@ function fight() {
 
 function levelClear() {
   phase = 'clear';
-  timer = 2.6;
+  timer = 2.9;
   slow = 0.25; slowFor = 0.9;
   for (const b of world.bullets) world.endBullet(b, 'pop');
   for (const m of world.mines) { m.alive = false; m.owner.mines--; }
@@ -207,7 +207,7 @@ function levelClear() {
   const acc = run.shots ? Math.round((run.hits / run.shots) * 100) : 0;
   showCard(`<p class="no">${t('levelN', { n: n + 1 })}</p><h2>${t('clear')}</h2><div class="chips"><span>⏱ ${t('secs', { s: time.toFixed(1) })}</span><span>${t('accuracy', { n: acc })}</span></div>${bonus ? `<p class="new">${t('spare')}</p>` : ''}`, 'big');
   audio.stopSong(0.5);
-  audio.play('clear');
+  audio.jingle('clear');
   if (bonus) audio.play('bonus');
 }
 
@@ -215,7 +215,7 @@ function advance() {
   if (phase === 'clear') {
     if (run.level + 1 >= TOTAL) {
       save.run = null; store();
-      audio.play('victory');
+      audio.jingle('victory');
       return finish(t('win'), t('winText', { n: run.kills }), [], t('again1'), () => startRun(0));
     }
     run.level++;

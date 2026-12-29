@@ -335,7 +335,7 @@ function soak({ lat, jitter, loss, seed, mode = 'tdm', arena = 'container-yard',
   assert.ok(a.match.held && a.match.held.clear, '清空敵人就過關');
   assert.equal(H.server.room.reachOf('id-a'), 20, '過關後更新進度');
   assert.ok(!a.live, '過關後不能再開火');
-  H.run(3);
+  H.run(COOP.clear);
   assert.equal(m.level, 20);
   assert.ok(a.world !== w19 && a.match.level === 20, '兩人一起進下一關');
   assert.ok(a.world.player.alive && a.world.tanks.find((t) => t.owner === 'id-h').alive);
@@ -369,7 +369,7 @@ function soak({ lat, jitter, loss, seed, mode = 'tdm', arena = 'container-yard',
   H.run(3);
   const m = H.server.match;
   for (const t of m.world.enemies) m.world.kill(t, m.tankOf('id-a'));
-  H.run(3.4);
+  H.run(COOP.clear + 0.6);
   assert.ok(a.match.over && a.match.over.winner === 0, '打完第 30 關就結束');
   assert.deepEqual(a.match.over.stats.map((s) => s[0]).sort(), ['id-a', 'id-h'], '結算列出兩位玩家');
   H.run(7);

@@ -220,6 +220,11 @@ export const audio = {
     last.set(name, now);
     SOUNDS[name](pan, vol, extra);
   },
+  jingle(name) {
+    if (!ctx || muted || ctx.state !== 'running') return;
+    if (musicOn && music) music.fanfare(name);
+    else if (sfxOn) SOUNDS[name](0, 1);
+  },
   song(name) { if (!music || !live) { pendingSong = name; return; } music.play(name); },
   intensity(k) { if (music) music.intensity(k); },
   layers(kinds) { pendingLayers = kinds; if (music) music.layers(kinds); },

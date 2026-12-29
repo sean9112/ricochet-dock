@@ -395,7 +395,7 @@ export function createMulti(ctx) {
         const s = sideOf(), who = n.win < 0 ? T('draw') : s === null ? T('teamRound', { team: teamName(n.win) }) : T(n.win === s ? 'wonRound' : 'lostRound');
         ctx.showCard(`<p class="no">${T('roundN', { n: n.round })}</p><h2>${who}</h2><div class="chips"><span>${teamLabel(0)} ${n.score[0]}</span><span>${teamLabel(1)} ${n.score[1]}</span></div>`, n.win >= 0 && n.win === s ? 'big' : '');
         cardKey = 'round';
-        audio.play(n.win >= 0 && n.win === s ? 'clear' : 'lose');
+        if (n.win >= 0 && n.win === s) audio.jingle('clear'); else audio.play('lose');
         break;
       }
       case 'overtime':
@@ -410,7 +410,7 @@ export function createMulti(ctx) {
         ctx.showCard(`<p class="no">${T('levelN', { n: n.level + 1 })}</p><h2>${T('clear')}</h2><div class="chips"><span>⏱ ${T('secs', { s: n.time.toFixed(1) })}</span></div>`, 'big');
         cardKey = 'held';
         audio.stopSong(0.5);
-        audio.play('clear');
+        audio.jingle('clear');
         break;
       case 'fail':
         ctx.showCard(`<p class="no">${T('levelN', { n: n.level + 1 })}</p><h2>${T('over')}</h2><p class="count">${T('backRoom')}</p>`, '');
@@ -524,7 +524,7 @@ export function createMulti(ctx) {
     $('nrTable').innerHTML = `<tr><th></th><th ${tip('kills')}>${ic('weapon')}</th><th ${tip('deaths')}>${ic('burst')}</th></tr>` + rows.map((x) => `<tr class="${x.id === client.id ? 'me' : ''}"><td><img class="tk" src="${ctx.tankURL(['player', 'foe', 'ally'][x.t.team])}" alt="">${esc(x.t.name)}</td><td>${x.k}</td><td>${x.d}</td></tr>`).join('');
     $('nrBack').disabled = r.phase !== 'lobby';
     $('netResult').hidden = false;
-    audio.play(coop || (s !== null && o.winner === s) ? 'victory' : 'lose');
+    if (coop || (s !== null && o.winner === s)) audio.jingle('victory'); else audio.play('lose');
   }
 
   const tag = (t) => `<b class="t${t.team}">${esc(t.owner === client.id ? T('you') : t.name)}</b>`;
