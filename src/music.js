@@ -67,8 +67,18 @@ export function createMusic(ctx, bus) {
   const verb = reverb(ctx, impulse(ctx, 2.4, 3.2), 0.34, level);
   const noise = noiseBuffer(ctx);
 
-  const home = { dry: level, verb };
-  let amp = 1, target = home, jingle = null;
+  let home = null, amp = 1, target = null, jingle = null;
+  const fresh = () => {
+    if (home) {
+      const old = home, now = ctx.currentTime;
+      for (const n of [old.dry, old.verb]) { n.gain.cancelScheduledValues(now); n.gain.setTargetAtTime(0, now, 0.06); }
+      setTimeout(() => { old.dry.disconnect(); old.verb.disconnect(); }, 4000);
+    }
+    home = { dry: ctx.createGain(), verb: ctx.createGain() };
+    home.dry.connect(level); home.verb.connect(verb);
+    target = home;
+  };
+  fresh();
   const out = (send, pan = 0) => {
     const g = ctx.createGain();
     g.gain.value = 0;
@@ -455,6 +465,7 @@ export function createMusic(ctx, bus) {
     play(name) {
       hush();
       if (song === name && timer) { level.gain.setTargetAtTime(1, ctx.currentTime, 0.2); paused = false; return; }
+      fresh();
       song = name; step = 0; paused = false;
       next = ctx.currentTime + 0.08;
       level.gain.cancelScheduledValues(ctx.currentTime);
@@ -488,6 +499,8 @@ export function createMusic(ctx, bus) {
     stop(sec = 0.6) {
       level.gain.cancelScheduledValues(ctx.currentTime);
       level.gain.setTargetAtTime(0, ctx.currentTime, sec / 3);
+      const old = home;
+      if (old) setTimeout(() => { if (home === old && !song) fresh(); }, sec * 1000 + 50);
       song = null;
       clearInterval(timer); timer = 0;
     },

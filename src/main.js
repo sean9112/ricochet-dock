@@ -23,14 +23,19 @@ const SONG = ['day', 'dusk', 'night'];
 
 const KEY = 'ricochet-dock-2';
 const haptics = createHaptics();
-const save = Object.assign({ unlocked: 0, best: {}, run: null, seen: '', sfx: true, music: true, guide: true, vibe: true, ctrl: 'tap', triAim: 'swipe', muted: false }, (() => {
-  try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
-})());
-if (save.ctrlV !== 2 || !['tri', 'tap', 'twin'].includes(save.ctrl)) { save.ctrl = 'tap'; save.ctrlV = 2; }
-delete save.twin;
-if (!['swipe', 'stick'].includes(save.triAim)) save.triAim = 'swipe';
-if (save.run && !(save.run.level < LEVELS.length)) save.run = null;
-if (save.run) save.run.level = CHECK(save.run.level);
+const save = {};
+function load(raw = localStorage.getItem(KEY)) {
+  let got = {};
+  try { got = JSON.parse(raw) || {}; } catch {}
+  for (const k of Object.keys(save)) delete save[k];
+  Object.assign(save, { unlocked: 0, best: {}, run: null, seen: '', sfx: true, music: true, guide: true, vibe: true, ctrl: 'tap', triAim: 'swipe', muted: false }, got);
+  if (save.ctrlV !== 2 || !['tri', 'tap', 'twin'].includes(save.ctrl)) { save.ctrl = 'tap'; save.ctrlV = 2; }
+  delete save.twin;
+  if (!['swipe', 'stick'].includes(save.triAim)) save.triAim = 'swipe';
+  if (save.run && !(save.run.level < LEVELS.length)) save.run = null;
+  if (save.run) save.run.level = CHECK(save.run.level);
+}
+load();
 const DEV = ((n) => (n >= 1 && n <= TOTAL ? n - 1 : -1))(Number(new URLSearchParams(location.search).get('dev')));
 const store = () => { if (DEV >= 0) return; try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 const unlocked = () => (location.hash === '#all' ? TOTAL - 1 : Math.min(save.unlocked, TOTAL - 1));
@@ -108,6 +113,7 @@ function newDemo() {
 }
 
 function goTitle() {
+  if (DEV >= 0) load();
   setMode('title');
   $('btnStart').textContent = save.run ? t('continueAt', { n: save.run.level + 1 }) : t('start');
   goLobby();
@@ -123,20 +129,22 @@ function goLobby() {
   setLayers([]);
 }
 
-function startRun(level, lives = START_LIVES) {
-  run = { level, lives, dead: new Set(), kills: 0, shots: 0, hits: 0, time: 0, deaths: 0 };
+function startRun(level, lives = START_LIVES, kills = 0) {
+  run = { level, lives, dead: new Set(), kills, mark: kills, entry: lives, shots: 0, hits: 0, time: 0, deaths: 0 };
   beginLevel();
 }
 
-function remember(retry) {
+function remember(keep) {
   save.unlocked = Math.max(save.unlocked, run.level);
-  if (!retry && CHECK(run.level) === run.level && forward(run.level)) save.run = { level: run.level, lives: run.lives };
+  if (!keep && CHECK(run.level) === run.level && forward(run.level)) save.run = { level: run.level, lives: run.lives, kills: run.kills };
   store();
 }
 
-function beginLevel(retry = false) {
+function beginLevel(retry = false, again = false) {
   const n = run.level, lv = LEVELS[n];
-  remember(retry);
+  remember(retry || again);
+  if (!retry && !again && CHECK(n) === n) run.mark = run.kills;
+  run.entry = run.lives;
   world = new World(lv, { dead: run.dead });
   if (!retry) { run.time = 0; run.shots = 0; run.hits = 0; }
   phase = 'intro';
@@ -146,7 +154,6 @@ function beginLevel(retry = false) {
   layout();
   hud(true);
   meet(levelCard(n, world.enemies, retry ? `<p class="count">${t('livesLeft', { n: run.lives })}</p>` : ''));
-  $('card').classList.add('skip');
   audio.play('start');
   audio.song(SONG[ZONE_OF(n)]);
   audio.intensity(1);
@@ -155,7 +162,6 @@ function beginLevel(retry = false) {
 
 function hideCard() {
   const el = $('card');
-  el.classList.remove('skip');
   if (el.hidden) return;
   el.classList.add('out');
   setTimeout(() => { if (el.classList.contains('out')) el.hidden = true; }, 300);
@@ -182,9 +188,9 @@ function goCount() {
   const c = document.querySelector('#card .count');
   if (c && !c.dataset.go) { c.dataset.go = '1'; c.textContent = t('fire'); }
 }
-$('card').addEventListener('click', () => {
+host.addEventListener('pointerdown', () => {
   if (mode === 'play' && phase === 'intro' && timer > 0.6) { timer = 0.6; goCount(); }
-});
+}, true);
 let layerKey = null;
 function setLayers(kinds) {
   const key = [...kinds].sort().join('');
@@ -208,6 +214,7 @@ function levelClear() {
   if (bonus) run.lives++;
   const time = run.time, best = save.best[n];
   if (!best || time < best) save.best[n] = Math.round(time * 10) / 10;
+  if (n + 1 < TOTAL && CHECK(n + 1) === n + 1 && forward(n + 1) && DEV < 0) save.run = { level: n + 1, lives: run.lives, kills: run.kills };
   store();
   unlock(n + 1);
   const acc = run.shots ? Math.round((run.hits / run.shots) * 100) : 0;
@@ -218,7 +225,8 @@ function levelClear() {
 function advance() {
   if (phase === 'clear') {
     if (run.level + 1 >= TOTAL) {
-      save.run = null; store();
+      if (forward(TOTAL - 1)) save.run = null;
+      store();
       audio.jingle('victory');
       return finish(t('win'), t('winText', { n: run.kills }), [], t('again1'), () => startRun(0));
     }
@@ -227,10 +235,10 @@ function advance() {
     return beginLevel();
   }
   if (run.lives > 0) return beginLevel(true);
-  const lv = run.level, cp = DEV >= 0 ? lv : CHECK(lv);
-  if (forward(cp)) save.run = { level: cp, lives: START_LIVES };
+  const lv = run.level, cp = DEV >= 0 ? lv : CHECK(lv), mark = DEV >= 0 ? 0 : run.mark;
+  if (forward(cp)) save.run = { level: cp, lives: START_LIVES, kills: mark };
   store();
-  finish(t('over'), t('overText', { n: lv + 1, name: levelName(lv) }), [[t('kills'), run.kills], [t('reached'), lv + 1], [t('deaths'), run.deaths]], t('retryFrom', { n: cp + 1 }), () => startRun(cp));
+  finish(t('over'), t('overText', { n: lv + 1, name: levelName(lv) }), [[t('kills'), run.kills], [t('reached'), lv + 1], [t('deaths'), run.deaths]], t('retryFrom', { n: cp + 1 }), () => startRun(cp, START_LIVES, mark));
 }
 
 let again = null, resultAt = 0;
@@ -450,7 +458,7 @@ addEventListener('keydown', (e) => {
     else if (e.code === 'KeyR' && mode === 'pause') restart();
   }
 });
-addEventListener('pointerdown', () => audio.unlock(), true);
+for (const type of ['pointerdown', 'pointerup', 'touchend', 'click']) addEventListener(type, () => audio.unlock(), true);
 addEventListener('blur', () => { if (mode === 'play' && !fullBusy) setMode('pause'); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play') setMode('pause'); });
 
@@ -527,8 +535,10 @@ function syncToggles() {
 }
 function restart() {
   if (!run) return;
+  if (phase === 'dead' && run.lives <= 0) { setMode('play'); timer = 0; return; }
+  run.lives = Math.min(run.lives, run.entry);
   run.dead = new Set();
-  beginLevel();
+  beginLevel(false, true);
 }
 
 const on = (id, fn, sound = 'click') => $(id).addEventListener('click', (e) => { audio.unlock(); audio.play(sound); fn(e); });
@@ -564,7 +574,8 @@ on('btnAdventure', () => { $('adventure').hidden = false; $('btnStart').focus();
 on('btnVersus', () => multi.open('', 'versus'));
 on('btnCoop', () => { $('adventure').hidden = true; multi.open('', 'coop'); });
 on('ctrlTip', () => { $('settings').hidden = false; });
-on('btnStart', () => { const r = save.run; if (r) startRun(r.level, r.lives); else startRun(0); });
+const resume = (n) => { const r = save.run; if (r && r.level === n) startRun(n, r.lives, r.kills || 0); else startRun(n); };
+on('btnStart', () => resume(save.run ? save.run.level : 0));
 on('btnLevels', () => {
   const max = unlocked(), cur = save.run ? save.run.level : -1;
   $('levelGrid').innerHTML = ZONE_RANGE.map(([a, b], k) => { return `<h3>${zoneName(k)}　${a + 1}–${b}</h3><div class="grid">${LEVELS.slice(a, b).map((l, j) => {
@@ -578,7 +589,7 @@ on('btnLevels', () => {
 });
 $('levelGrid').addEventListener('click', (e) => {
   const b = e.target.closest('button');
-  if (b && !b.disabled) { audio.unlock(); audio.play('click'); startRun(Number(b.dataset.n)); }
+  if (b && !b.disabled) { audio.unlock(); audio.play('click'); resume(Number(b.dataset.n)); }
 });
 const MOVE = { [SPEED.fixed]: 'fixed', [SPEED.slow]: 'slow', [SPEED.fast]: 'fast' };
 on('btnCodex', () => {
@@ -657,6 +668,12 @@ function revive(scene) {
 const check = () => { if (document.visibilityState !== 'visible') return; if (glLost()) onLost(); else if (blank) queueHeal(100); };
 document.addEventListener('visibilitychange', check);
 addEventListener('pageshow', check);
+addEventListener('storage', (e) => {
+  if (e.key !== KEY || DEV >= 0) return;
+  load(e.newValue);
+  syncToggles();
+  if (mode === 'title') $('btnStart').textContent = save.run ? t('continueAt', { n: save.run.level + 1 }) : t('start');
+});
 setInterval(check, 1500);
 
 function boot(scene) {
@@ -675,7 +692,7 @@ function boot(scene) {
   const invite = () => { const m = /^#room=([0-9A-Za-z]{4})$/.exec(location.hash); if (m && !multi.active && mode === 'title') multi.open(m[1].toUpperCase()); };
   invite();
   addEventListener('hashchange', invite);
-  if (DEV >= 0) { body.classList.add('dev'); startRun(DEV); } else if (installer.mobile && installer.available && !/^#room=/.test(location.hash)) installer.show();
+  if (DEV >= 0) { body.classList.add('dev'); startRun(DEV); onTurn(); } else if (installer.mobile && installer.available && !/^#room=/.test(location.hash)) installer.show();
   body.classList.add('ready');
   if (!fontsReady) fontWait.then(() => { if (view) view.stale = true; layout(true); });
 }

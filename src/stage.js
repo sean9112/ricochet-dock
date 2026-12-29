@@ -183,7 +183,11 @@ export class Stage extends P.Scene {
   update(time, delta) { if (this.onFrame) this.onFrame(Math.min(0.05, delta / 1000)); }
 
   tex(key, canvas) {
-    if (this.textures.exists(key)) this.textures.remove(key);
+    if (this.textures.exists(key)) {
+      const old = this.textures.get(key).getSourceImage();
+      this.textures.remove(key);
+      if (old && old !== canvas && 'width' in old) { old.width = 0; old.height = 0; }
+    }
     this.textures.addImage(key, canvas);
     return key;
   }

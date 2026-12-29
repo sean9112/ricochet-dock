@@ -44,12 +44,15 @@ export class Effects {
           p.__dir = this.v('angle', R() * 360);
           p.__spin = this.v('spin', 0);
           p.__drag = this.v('drag', 0);
+          p.__t = 0;
           p.__fade = this.cur.fade || 'out';
           return this.cur.face === false ? R() * 360 : p.__dir;
         },
         onUpdate: (p, k, t, value) => {
-          if (p.__drag) { const f = 1 - p.__drag / 60; p.velocityX *= f; p.velocityY *= f; }
-          return p.__spin ? value + p.__spin : value;
+          const dt = (t - (p.__t ?? t)) * p.life / 1000 * 60;
+          p.__t = t;
+          if (p.__drag && dt > 0) { const f = Math.pow(1 - p.__drag / 60, dt); p.velocityX *= f; p.velocityY *= f; }
+          return p.__spin ? value + p.__spin * dt : value;
         },
       },
       angle: { onEmit: (p) => p.__dir },

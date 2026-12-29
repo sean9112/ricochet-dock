@@ -20,7 +20,7 @@ export function updateAI(w, t, dt) {
     w.aiPlans++;
     b.think = (ty.think + w.rng() * 0.06) * (t.live >= ty.max ? 2 : 1) / ty.wits;
     const calm = w.time < ty.grace;
-    b.plan = tgt && !calm ? planShot(w, t, tgt) : null;
+    b.plan = tgt && !calm && ty.max ? planShot(w, t, tgt) : null;
     if (ty.speed) watch(w, t);
   }
   b.idle = (b.plan && b.plan.ok) || !tgt ? 0 : b.idle + dt;
@@ -210,7 +210,7 @@ function watch(w, t) {
   if (b.flee > w.time && w.mines.some((m) => Math.hypot(m.x - t.x, m.y - t.y) < reach(t, m))) return;
   const segs = [], hit = t.r + 14;
   for (const s of w.bullets) {
-    if (!s.alive || (!w.friendlyFire && s.team === t.team && s.owner !== t)) continue;
+    if (!s.alive || (!w.friendlyFire && s.team === t.team)) continue;
     const look = s.speed * 0.9;
     if (Math.hypot(t.x - s.x, t.y - s.y) > look + hit + 60) continue;
     w.trace(s.x, s.y, Math.atan2(s.dy, s.dx), s.bounces, look, s.r).forEach((g, k) => {
@@ -224,7 +224,7 @@ function watch(w, t) {
     for (const { g, s } of segs) m = Math.min(m, gap(g, s.speed, pcs, 0) - s.r - prof(h, g));
     const e = pcs[pcs.length - 1];
     for (const mn of w.mines) {
-      const R = mn.fuse >= 0 ? BLAST_R : reach(t, mn);
+      const R = mn.fuse >= 0 ? BLAST_R + t.r * 0.4 + 4 : reach(t, mn);
       if (mn.fuse < 0 && Math.hypot(t.x - mn.x, t.y - mn.y) < R) continue;
       m = Math.min(m, Math.hypot(e.x - mn.x, e.y - mn.y) - R);
     }
@@ -261,17 +261,40 @@ function lay(w, t, tgt, dt) {
   if (w.tanks.some((o) => o.alive && o !== t && o.team === t.team && Math.hypot(o.x - t.x, o.y - t.y) < BLAST_R + 40)) return;
   const cx = Math.floor(t.x / CELL), cy = Math.floor(t.y / CELL);
   const walls = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([x, y]) => !w.open(cx + x, cy + y)).length;
-  const crate = [...w.crates].some((i) => { const c = w.center(i); return Math.hypot(c.x - t.x, c.y - t.y) < BLAST_R; });
+  const crate = nearCrate(w, t.x, t.y);
   let want = ty.layer ? 0.4 : 0.04;
   if (walls >= 2) want += 0.35;
   if (crate) want += ty.layer ? 0.5 : 0.2;
   if (d <= 5) want += 0.3;
-  if (b.dodge) want += 0.25;
+  if (b.dodge && !b.dodge.idle) want += 0.25;
   if (d >= 4 && d <= 8 && !w.sees(t.x, t.y, tgt.x, tgt.y)) want += 0.15;
-  if (w.rng() >= want) return;
-  const out = escape(w, t, { x: t.x, y: t.y });
+  if (w.rng() >= want || incoming(w, t.x, t.y)) return;
+  const out = escape(w, t, { x: t.x, y: t.y }, true);
   if (!out || out.len > ty.speed * (ty.layer ? 3 : 2)) return;
-  if (w.dropMine(t)) { b.mineCool = ty.layer ? 0.8 : 1.2; flee(w, t, out, 0.5); }
+  if (w.dropMine(t)) { b.mineCool = ty.layer ? 0.8 : 1.2; flee(w, t, out, 0.5, false, b.dodge && !b.dodge.idle); }
+}
+
+function nearCrate(w, x, y) {
+  for (const i of w.crates) { const c = w.center(i); if (Math.hypot(c.x - x, c.y - y) < BLAST_R) return true; }
+  return false;
+}
+
+function incoming(w, x, y) {
+  for (const s of w.bullets) {
+    if (!s.alive || Math.hypot(s.x - x, s.y - y) > s.speed * 1.5 + 60) continue;
+    const segs = w.trace(s.x, s.y, Math.atan2(s.dy, s.dx), s.bounces, s.speed * 1.5, s.r);
+    for (let k = 0; k < segs.length; k++) {
+      const g = segs[k];
+      if (!k && (x - g.x) * g.dx + (y - g.y) * g.dy <= 0) continue;
+      if (segDist(g.x, g.y, g.dx, g.dy, g.d, x, y) < MINE_HIT + s.r + 6) return true;
+    }
+  }
+  return false;
+}
+
+function segDist(x0, y0, ux, uy, len, px, py) {
+  const q = Math.max(0, Math.min(len, (px - x0) * ux + (py - y0) * uy));
+  return Math.hypot(x0 + ux * q - px, y0 + uy * q - py);
 }
 
 function reach(t, m) {
@@ -294,35 +317,50 @@ function mines(w, t) {
   const b = t.brain;
   if (b.fleeTry > w.time) return;
   const lit = w.mines.some((m) => m.fuse >= 0 && Math.hypot(m.x - t.x, m.y - t.y) < BLAST_R + 20);
-  if (b.flee > w.time && b.path.length && (b.fleeLit || !lit)) return;
+  if (b.flee > w.time && b.path.length && (b.fleeLit || !lit) && !blocked(w, t)) return;
   if (!lit && !w.mines.some((m) => Math.hypot(m.x - t.x, m.y - t.y) < reach(t, m))) return;
-  const out = escape(w, t);
+  const out = escape(w, t, null, true) || escape(w, t);
   if (!out) { b.fleeTry = w.time + 0.3; return; }
-  flee(w, t, out, 0.1);
-  b.fleeLit = lit;
+  flee(w, t, out, 0.1, lit);
+}
+
+function blocked(w, t) {
+  const p = t.brain.path, e = p[p.length - 1];
+  if (hazard(t, w.mines)[w.cellOf(e.x, e.y)]) return true;
+  const other = hazard(t, w.mines.filter((m) => Math.hypot(m.x - t.x, m.y - t.y) >= reach(t, m)));
+  return p.some((q) => other[w.cellOf(q.x, q.y)]);
+}
+
+function chainOf(w, m) {
+  const out = [m];
+  for (let k = 0; k < out.length; k++) for (const o of w.mines) if (!out.includes(o) && Math.hypot(o.x - out[k].x, o.y - out[k].y) < BLAST_R) out.push(o);
+  return out;
 }
 
 function boom(w, t, dt) {
-  const ty = t.type;
+  const ty = t.type, r = ty.gun.r;
   if (!ty.max || !w.crates.size) return false;
   let best = null, bd = CELL * 9;
   for (const m of w.mines) {
     if (m.team !== t.team || m.fuse >= 0) continue;
     const d = Math.hypot(m.x - t.x, m.y - t.y);
-    if (d < BLAST_R + 30 || d > bd || !w.sees(t.x, t.y, m.x, m.y, ty.gun.r)) continue;
-    if (![...w.crates].some((i) => { const c = w.center(i); return Math.hypot(c.x - m.x, c.y - m.y) < BLAST_R; })) continue;
-    const chain = w.mines.filter((o) => Math.hypot(o.x - m.x, o.y - m.y) < BLAST_R);
+    if (d < BLAST_R + 30 || d > bd || !w.sees(t.x, t.y, m.x, m.y, r) || !nearCrate(w, m.x, m.y)) continue;
+    const ux = (m.x - t.x) / d, uy = (m.y - t.y) / d;
+    if (w.mines.some((o) => o !== m && segDist(t.x, t.y, ux, uy, d, o.x, o.y) < MINE_HIT + r + 6)) continue;
+    if (w.friendlyFire && w.tanks.some((o) => o.alive && o !== t && o.team === t.team && segDist(t.x, t.y, ux, uy, d, o.x, o.y) < o.r + r + 8)) continue;
+    const chain = chainOf(w, m);
     if (w.tanks.some((o) => o.alive && o.team === t.team && chain.some((c) => Math.hypot(o.x - c.x, o.y - c.y) < BLAST_R + 24))) continue;
     best = m; bd = d;
   }
   if (!best) return false;
   const a = Math.atan2(best.y - t.y, best.x - t.x);
   t.turret = turnTo(t.turret, a, ty.turret * dt);
-  if (t.cool <= 0 && t.live < ty.max && Math.abs(wrap(a - t.turret)) < 0.03) w.fire(t, t.turret);
+  const sent = w.bullets.some((s) => s.alive && s.owner === t && segDist(s.x, s.y, s.dx, s.dy, bd, best.x, best.y) < MINE_HIT + s.r);
+  if (!sent && t.cool <= 0 && t.live < ty.max && Math.abs(wrap(a - t.turret)) < 0.03) w.fire(t, t.turret);
   return true;
 }
 
-function escape(w, t, extra) {
+function escape(w, t, extra, strict = false) {
   const N = COLS * ROWS, list = extra ? [...w.mines, { ...extra, team: t.team, fuse: -1 }] : w.mines;
   const block = hazard(t, list), other = hazard(t, list.filter((m) => Math.hypot(m.x - t.x, m.y - t.y) >= reach(t, m)));
   const cost = new Float32Array(N).fill(Infinity), from = new Int16Array(N).fill(-1), done = new Uint8Array(N);
@@ -339,24 +377,26 @@ function escape(w, t, extra) {
     const c = i % COLS, r = (i - c) / COLS;
     for (let a = -1; a <= 1; a++) for (let d = -1; d <= 1; d++) {
       if ((!a && !d) || !w.open(c + a, r + d) || (a && d && (!w.open(c + a, r) || !w.open(c, r + d)))) continue;
-      const j = (r + d) * COLS + c + a, v = cost[i] + (a && d ? 1.4 : 1) + (other[j] ? 8 : 0);
+      const j = (r + d) * COLS + c + a, v = cost[i] + (a && d ? 1.4 : 1) + (other[j] ? (strict ? Infinity : 8) : 0);
       if (!done[j] && v < cost[j]) { cost[j] = v; from[j] = i; }
     }
   }
   if (at < 0) return null;
   const path = [];
   for (let i = at; i >= 0 && from[i] >= 0; i = from[i]) path.unshift(w.center(i));
+  if (!path.length && list.some((m) => Math.hypot(m.x - t.x, m.y - t.y) < reach(t, m))) path.push(w.center(start));
   let len = 0, x = t.x, y = t.y;
   for (const p of path) { len += Math.hypot(p.x - x, p.y - y); x = p.x; y = p.y; }
   return { path, len };
 }
 
-function flee(w, t, out, extra) {
+function flee(w, t, out, extra, lit, keep = false) {
   const b = t.brain;
+  b.fleeLit = lit;
   b.path = out.path;
   b.repath = out.len / t.type.speed + extra;
   b.flee = w.time + b.repath;
-  b.dodge = null;
+  if (!keep) b.dodge = null;
 }
 
 function roam(w, t, tgt, dt) {
@@ -373,7 +413,7 @@ function roam(w, t, tgt, dt) {
   const p = b.path[0];
   if (!p) { w.drive(t, 0, 0, dt); return; }
   const dx = p.x - t.x, dy = p.y - t.y, d = Math.hypot(dx, dy);
-  if (d < 6) { b.path.shift(); if (!b.path.length) b.repath = Math.min(b.repath, 0.4 + w.rng() * 0.8); return; }
+  if (d < 6) { b.path.shift(); return; }
   const slow = b.path.length === 1 ? Math.min(1, d / 30) : 1;
   w.drive(t, (dx / d) * slow, (dy / d) * slow, dt);
   b.stuck = Math.hypot(t.vx, t.vy) < t.type.speed * 0.2 ? b.stuck + dt : 0;

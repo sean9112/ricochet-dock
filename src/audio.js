@@ -188,6 +188,12 @@ function burnStop(v) {
   v.src.stop(now + 0.3); v.lfo.stop(now + 0.3);
 }
 
+document.addEventListener('visibilitychange', () => {
+  if (!ctx) return;
+  if (document.hidden) { for (const v of burns.values()) burnStop(v); burns.clear(); ctx.suspend(); }
+  else if (live) ctx.resume();
+});
+
 export const audio = {
   burn(list) {
     if (!ctx) return;
@@ -205,7 +211,13 @@ export const audio = {
   prepare() { if (!ctx) try { build(); } catch { ctx = null; } },
   unlock() {
     if (!ctx && !build()) return;
-    if (ctx.state === 'suspended') ctx.resume();
+    if (ctx.state !== 'running' && !document.hidden) {
+      ctx.resume();
+      const s = ctx.createBufferSource();
+      s.buffer = ctx.createBuffer(1, 1, 22050);
+      s.connect(ctx.destination);
+      s.start(0);
+    }
     live = true;
     if (pendingSong !== null && music) { music.play(pendingSong); pendingSong = null; }
   },

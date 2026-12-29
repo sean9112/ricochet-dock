@@ -7,7 +7,7 @@ const KIND = {
 
 export function createHaptics() {
   const vibe = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
-  let label = null, last = 0;
+  let label = null, last = 0, busy = 0;
   const tick = () => {
     if (!label) {
       label = document.createElement('label');
@@ -25,8 +25,9 @@ export function createHaptics() {
     touch: false,
     buzz(kind) {
       const k = KIND[kind], now = performance.now();
-      if (!k || !api.on || !api.touch || now - last < k.gap) return;
+      if (!k || !api.on || !api.touch || now - last < k.gap || now < busy) return;
       last = now;
+      busy = now + (Array.isArray(k.ms) ? k.ms.reduce((a, b) => a + b, 0) : 0);
       try {
         if (vibe) navigator.vibrate(k.ms);
         else for (let i = 0; i < (k.ticks || 1); i++) setTimeout(tick, i * 90);

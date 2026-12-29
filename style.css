@@ -160,7 +160,6 @@ body.coop[data-mode=net] #foes { display: flex; }
   animation: pop .38s cubic-bezier(.2, 1.5, .4, 1);
 }
 #card.out { animation: fade .3s forwards; }
-#card.skip { pointer-events: auto; cursor: pointer; }
 #card .no { position: absolute; left: 50%; top: 0; transform: translate(-50%, -60%); padding: 3px 16px; border: var(--edge); border-radius: 8px; background: var(--ink); color: var(--paper); font-weight: 900; letter-spacing: .25em; font-size: 15px; white-space: nowrap; box-shadow: 0 3px 0 var(--pink-deep); }
 #card h2 { font-size: clamp(32px, 6vw, 48px); font-weight: 900; line-height: 1.2; margin: 4px 0 12px; color: var(--ink); }
 #card .killer { display: inline-flex; align-items: center; gap: .3em; overflow-wrap: anywhere; }
@@ -195,7 +194,7 @@ h1 span:nth-child(even) { color: var(--pink); font-size: 1.12em; letter-spacing:
 .menu { display: grid; gap: clamp(10px, 1.4vh, 16px); width: clamp(300px, 30vw, 460px); max-width: 100%; }
 .menu button { min-height: clamp(46px, 6.2vh, 62px); letter-spacing: .08em; font-size: clamp(18px, 2.4vh, 24px); }
 .menu .go { min-height: clamp(60px, 8.4vh, 84px); font-size: clamp(22px, 3.2vh, 32px); }
-#ctrlTip { background: var(--ink); display: none; justify-self: center; min-height: 0; padding: 6px 16px; font-size: 14px; font-weight: 700; letter-spacing: 0; color: var(--paper); -webkit-text-stroke: 0; border: 0; border-radius: 8px; box-shadow: 0 3px 0 var(--pink-deep); }
+#ctrlTip { text-wrap: balance; background: var(--ink); display: none; justify-self: center; min-height: 0; padding: 6px 16px; font-size: 14px; font-weight: 700; letter-spacing: 0; color: var(--paper); -webkit-text-stroke: 0; border: 0; border-radius: 8px; box-shadow: 0 3px 0 var(--pink-deep); }
 #ctrlTip b { color: var(--pink); font-weight: 900; }
 .touch #ctrlTip { display: block; }
 

@@ -35,14 +35,22 @@ export function createInput(canvas, stickEl) {
   addEventListener('blur', clear);
   document.addEventListener('visibilitychange', () => { if (document.hidden) clear(); });
 
+  let buttons = 0;
   addEventListener('pointermove', (e) => {
     if (e.pointerType !== 'mouse') return;
+    const down = e.buttons & ~buttons;
+    buttons = e.buttons;
+    if (down && api.active && canvas.contains(e.target)) {
+      if (down & 1) shots.push({ sx: e.clientX, sy: e.clientY });
+      if (down & 2) mines++;
+    }
     mouse.x = e.clientX; mouse.y = e.clientY; mouse.seen = true;
     setTouch(false);
   });
 
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse') {
+      buttons = e.buttons;
       mouse.x = e.clientX; mouse.y = e.clientY; mouse.seen = true;
       if (e.button === 0 && api.active) shots.push({ sx: e.clientX, sy: e.clientY });
       if (e.button === 2 && api.active) mines++;
@@ -136,7 +144,8 @@ export function createInput(canvas, stickEl) {
   }
 
   function pollPad() {
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    let pads = [];
+    try { pads = navigator.getGamepads ? navigator.getGamepads() || [] : []; } catch {}
     const gp = [...pads].find((p) => p && p.connected);
     if (!gp) { pad.active = false; return; }
     const dz = (v) => (Math.abs(v) < 0.18 ? 0 : v);
