@@ -1,5 +1,5 @@
 import { CELL, COLS, ROWS, BLAST_R, MINE_HIT, MUZZLE, HALF } from './config.js';
-import { wrap, turnTo } from './util.js';
+import { wrap, turnTo, clamp } from './util.js';
 
 const TAU = Math.PI * 2, REACT = 0.22, FIRE = 0.3, M = 360, FINE = 10, AHEAD = 3;
 const O = { raw: 0, res: 0, near: 0, T: 0 };
@@ -52,6 +52,9 @@ function aim(w, t, tgt, dt) {
   }
 }
 
+const along = (s, x, y) => clamp((x - s.x) * s.dx + (y - s.y) * s.dy, 0, s.d);
+const off = (s, x, y, q = along(s, x, y)) => Math.hypot(s.x + s.dx * q - x, s.y + s.dy * q - y);
+
 function posAt(pcs, u) {
   let pc = pcs[0];
   for (const q of pcs) if (q.t0 <= u) pc = q;
@@ -101,8 +104,7 @@ function rate(segs, F, wp, tgt, cover) {
   O.raw = O.res = O.near = 0; O.T = 9;
   let live = 0, lo = Infinity;
   for (let k = 0; k < n; k++) {
-    const s = segs[k], q = Math.max(0, Math.min(s.d, (tgt.x - s.x) * s.dx + (tgt.y - s.y) * s.dy));
-    const d = Math.hypot(s.x + s.dx * q - tgt.x, s.y + s.dy * q - tgt.y) - F.reach * ((s.len + s.d) / wp.speed + F.shift);
+    const s = segs[k], d = off(s, tgt.x, tgt.y) - F.reach * ((s.len + s.d) / wp.speed + F.shift);
     s.lb = d;
     if (d < lo) lo = d;
     if (d < R) live++;
@@ -183,22 +185,17 @@ function clear(w, t, segs, wp, tgt) {
     for (const o of w.tanks) {
       if (!w.ffOf(t.team) || !o.alive || o === tgt || o.team !== t.team || (o === t && k === 0)) continue;
       const near = (T) => {
-        const ox = o.x + o.vx * T, oy = o.y + o.vy * T;
-        const q = Math.max(0, Math.min(s.d, (ox - s.x) * s.dx + (oy - s.y) * s.dy));
-        return [Math.hypot(s.x + s.dx * q - ox, s.y + s.dy * q - oy), (s.len + q) / wp.speed];
+        const ox = o.x + o.vx * T, oy = o.y + o.vy * T, q = along(s, ox, oy);
+        return [off(s, ox, oy, q), (s.len + q) / wp.speed];
       };
       if (near(0)[0] < o.r + wp.r + 12) return false;
       let T = s.len / wp.speed, d = 0;
       for (let i = 0; i < 3; i++) [d, T] = near(T);
       if (d < o.r + wp.r + 12 + Math.min(T, 2.5) * o.type.speed * 0.35) return false;
-      for (const p of (o.brain && o.brain.path || []).slice(0, 2)) {
-        const q = Math.max(0, Math.min(s.d, (p.x - s.x) * s.dx + (p.y - s.y) * s.dy));
-        if (Math.hypot(s.x + s.dx * q - p.x, s.y + s.dy * q - p.y) < o.r + wp.r + 10) return false;
-      }
+      for (const p of (o.brain && o.brain.path || []).slice(0, 2)) if (off(s, p.x, p.y) < o.r + wp.r + 10) return false;
     }
     for (const m of w.mines) {
-      const q = Math.max(0, Math.min(s.d, (m.x - s.x) * s.dx + (m.y - s.y) * s.dy));
-      if (Math.hypot(s.x + s.dx * q - m.x, s.y + s.dy * q - m.y) > wp.r + MINE_HIT + 3) continue;
+      if (off(s, m.x, m.y) > wp.r + MINE_HIT + 3) continue;
       if (w.tanks.some((o) => o.alive && o.team === t.team && Math.hypot(o.x - m.x, o.y - m.y) < BLAST_R + 16)) return false;
     }
   }
@@ -286,16 +283,12 @@ function incoming(w, x, y) {
     for (let k = 0; k < segs.length; k++) {
       const g = segs[k];
       if (!k && (x - g.x) * g.dx + (y - g.y) * g.dy <= 0) continue;
-      if (segDist(g.x, g.y, g.dx, g.dy, g.d, x, y) < MINE_HIT + s.r + 6) return true;
+      if (off(g, x, y) < MINE_HIT + s.r + 6) return true;
     }
   }
   return false;
 }
 
-function segDist(x0, y0, ux, uy, len, px, py) {
-  const q = Math.max(0, Math.min(len, (px - x0) * ux + (py - y0) * uy));
-  return Math.hypot(x0 + ux * q - px, y0 + uy * q - py);
-}
 
 function reach(t, m) {
   return m.fuse >= 0 || m.team === t.team ? BLAST_R + 20 : CELL * 2;
@@ -345,9 +338,9 @@ function boom(w, t, dt) {
     if (m.team !== t.team || m.fuse >= 0) continue;
     const d = Math.hypot(m.x - t.x, m.y - t.y);
     if (d < BLAST_R + 30 || d > bd || !w.sees(t.x, t.y, m.x, m.y, r) || !nearCrate(w, m.x, m.y)) continue;
-    const ux = (m.x - t.x) / d, uy = (m.y - t.y) / d;
-    if (w.mines.some((o) => o !== m && segDist(t.x, t.y, ux, uy, d, o.x, o.y) < MINE_HIT + r + 6)) continue;
-    if (w.ffOf(t.team) && w.tanks.some((o) => o.alive && o !== t && o.team === t.team && segDist(t.x, t.y, ux, uy, d, o.x, o.y) < o.r + r + 8)) continue;
+    const s = { x: t.x, y: t.y, dx: (m.x - t.x) / d, dy: (m.y - t.y) / d, d };
+    if (w.mines.some((o) => o !== m && off(s, o.x, o.y) < MINE_HIT + r + 6)) continue;
+    if (w.ffOf(t.team) && w.tanks.some((o) => o.alive && o !== t && o.team === t.team && off(s, o.x, o.y) < o.r + r + 8)) continue;
     const chain = chainOf(w, m);
     if (w.tanks.some((o) => o.alive && o.team === t.team && chain.some((c) => Math.hypot(o.x - c.x, o.y - c.y) < BLAST_R + 24))) continue;
     best = m; bd = d;
@@ -355,7 +348,7 @@ function boom(w, t, dt) {
   if (!best) return false;
   const a = Math.atan2(best.y - t.y, best.x - t.x);
   t.turret = turnTo(t.turret, a, ty.turret * dt);
-  const sent = w.bullets.some((s) => s.alive && s.owner === t && segDist(s.x, s.y, s.dx, s.dy, bd, best.x, best.y) < MINE_HIT + s.r);
+  const sent = w.bullets.some((b) => b.alive && b.owner === t && off({ x: b.x, y: b.y, dx: b.dx, dy: b.dy, d: bd }, best.x, best.y) < MINE_HIT + b.r);
   if (!sent && t.cool <= 0 && t.live < ty.max && Math.abs(wrap(a - t.turret)) < 0.03) w.fire(t, t.turret);
   return true;
 }
@@ -365,7 +358,7 @@ function escape(w, t, extra, strict = false) {
   const block = hazard(t, list), other = hazard(t, list.filter((m) => Math.hypot(m.x - t.x, m.y - t.y) >= reach(t, m)));
   const cost = new Float32Array(N).fill(Infinity), from = new Int16Array(N).fill(-1), done = new Uint8Array(N);
   for (const m of w.mines) done[w.cellOf(m.x, m.y)] = 1;
-  const start = w.cellOf(Math.max(0, Math.min(COLS * CELL - 1, t.x)), Math.max(0, Math.min(ROWS * CELL - 1, t.y)));
+  const start = w.cellOf(clamp(t.x, 0, COLS * CELL - 1), clamp(t.y, 0, ROWS * CELL - 1));
   cost[start] = 0; done[start] = 0;
   let at = -1;
   for (;;) {

@@ -1,4 +1,5 @@
 const PI = Math.PI, TAU = PI * 2;
+export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const wrap = (a) => a - TAU * Math.floor((a + PI) / TAU);
 export const turnTo = (from, to, max) => {
   const d = wrap(to - from);
@@ -19,7 +20,7 @@ export function reverb(ctx, buffer, wet, dest) {
   v.buffer = buffer; w.gain.value = wet; v.connect(w); w.connect(dest);
   return v;
 }
-export const pan = (x, w) => Math.max(-0.8, Math.min(0.8, (x / w - 0.5) * 1.6)) || 0;
+export const pan = (x, w) => clamp((x / w - 0.5) * 1.6, -0.8, 0.8) || 0;
 export const pips = (n, of) => `<span class="pips">${Array.from({ length: of }, (_, i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('')}</span>`;
 export function seeded(s) {
   s = (s * 2654435761) | 0;

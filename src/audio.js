@@ -1,5 +1,5 @@
 import { createMusic } from './music.js';
-import { impulse, noiseBuffer, reverb } from './util.js';
+import { impulse, noiseBuffer, reverb, clamp } from './util.js';
 
 let ctx = null, master, sfx, musicBus, verb, noise, crush, music = null;
 let sfxOn = true, musicOn = true, muted = false, pendingSong = null, pendingLayers = [], live = false;
@@ -31,7 +31,7 @@ function build() {
 function out(pan = 0, send = 0, drive = false) {
   const g = ctx.createGain();
   let node = g;
-  if (ctx.createStereoPanner && pan) { const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p); node = p; }
+  if (ctx.createStereoPanner && pan) { const p = ctx.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); g.connect(p); node = p; }
   node.connect(drive ? crush : sfx);
   if (send) { const s = ctx.createGain(); s.gain.value = send; node.connect(s); s.connect(verb); }
   return g;
@@ -203,7 +203,7 @@ export const audio = {
       let v = burns.get(key);
       if (!v) { v = burnVoice(); burns.set(key, v); v.g.gain.setTargetAtTime(0.09 * vol, now, 0.02); }
       else v.g.gain.setTargetAtTime(0.09 * vol, now, 0.05);
-      if (v.panner) v.panner.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan)), now, 0.05);
+      if (v.panner) v.panner.pan.setTargetAtTime(clamp(pan, -1, 1), now, 0.05);
       v.bp.frequency.setTargetAtTime(v.base * pitch, now, 0.08);
     }
     for (const [key, v] of burns) if (!seen.has(key)) { burnStop(v); burns.delete(key); }

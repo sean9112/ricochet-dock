@@ -1,5 +1,6 @@
 import { Room } from './room.js';
 import { STEP, CELL, COLS } from './config.js';
+import { clamp } from './util.js';
 
 export const PROTO = 1;
 const SNAP = 1 / 20, ROOM_EVERY = 2, AFTER = 6, SILENT = 10, GRACE = 15;
@@ -86,7 +87,7 @@ export class Server {
     if (!L.id) return;
     switch (msg.t) {
       case 'ping':
-        if (Number.isFinite(msg.rtt)) L.rtt = Math.max(0, Math.min(5, msg.rtt));
+        if (Number.isFinite(msg.rtt)) L.rtt = clamp(msg.rtt, 0, 5);
         this.out([cid], { t: 'pong', c: msg.c, h: this.now() }, true);
         break;
       case 'act': this.act(L.id, msg.a); break;

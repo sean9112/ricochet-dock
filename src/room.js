@@ -2,6 +2,7 @@ import { Match, MODES, Campaign } from './match.js';
 import { ARENAS, arena } from './arenas.js';
 import { LEVELS, STARTS } from './levels.js';
 import { TANK_OPTIONS, TANK_DEFAULT } from './config.js';
+import { clamp } from './util.js';
 
 export const SEATS = 5;
 const PAIR = 2;
@@ -50,7 +51,7 @@ export class Room {
       case 'join': {
         if (me) return false;
         const name = String(act.name || 'Player').trim().slice(0, 12) || 'Player';
-        const reach = Number.isInteger(act.reach) ? Math.max(0, Math.min(LEVELS.length - 1, act.reach)) : 0;
+        const reach = Number.isInteger(act.reach) ? clamp(act.reach, 0, LEVELS.length - 1) : 0;
         const count = (team) => s.slots.filter((p, i) => p && this.teamOf(i) === team).length;
         const team = count(1) < count(0) ? 1 : 0;
         const seat = lobby ? s.slots.findIndex((p, i) => !p && this.teamOf(i) === team) : -1;

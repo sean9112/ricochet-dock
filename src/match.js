@@ -1,6 +1,7 @@
 import { World } from './world.js';
 import { newBrain } from './ai.js';
 import { customTank } from './config.js';
+import { clamp } from './util.js';
 import { LEVELS, CHECK } from './levels.js';
 
 export const MODES = {
@@ -45,7 +46,7 @@ export class Match {
     if (!t || t.ai || this.over || this.paused) return;
     if (Number.isInteger(cmd.seq) && cmd.seq > t.ack) t.ack = cmd.seq;
     if (!t.alive || this.held) return;
-    if (Number.isFinite(cmd.x) && Number.isFinite(cmd.y)) { t.input.x = Math.max(-1, Math.min(1, cmd.x)); t.input.y = Math.max(-1, Math.min(1, cmd.y)); }
+    if (Number.isFinite(cmd.x) && Number.isFinite(cmd.y)) { t.input.x = clamp(cmd.x, -1, 1); t.input.y = clamp(cmd.y, -1, 1); }
     if (Number.isFinite(cmd.aim)) t.turret = cmd.aim;
     if (this.clock < 0) return;
     const out = {};

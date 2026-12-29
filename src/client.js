@@ -3,11 +3,10 @@ import { arena } from './arenas.js';
 import { LEVELS } from './levels.js';
 import { customTank, STEP, BLAST_R, MINE_HIT } from './config.js';
 import { PROTO } from './server.js';
-import { turnTo } from './util.js';
+import { turnTo, clamp } from './util.js';
 import { botName } from './i18n.js';
 
 const SKIN = ['player', 'foe', 'ally'];
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export class Client {
   constructor({ id, key = '', name, reach = 0, now, send }) {
