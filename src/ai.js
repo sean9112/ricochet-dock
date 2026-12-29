@@ -1,130 +1,179 @@
-import { CELL, BLAST_R, MINE_HIT, MUZZLE } from './config.js';
+import { CELL, BLAST_R, MINE_HIT, MUZZLE, HALF } from './config.js';
 import { wrap, turnTo } from './util.js';
 
-const TAU = Math.PI * 2, N = 360;
+const TAU = Math.PI * 2, REACT = 0.22, FIRE = 0.3, M = 360, FINE = 10, AHEAD = 3;
+const O = { raw: 0, res: 0, near: 0, T: 0 };
+let gapT = 0;
 
 export function newBrain(t, rng) {
   return {
-    think: rng() * 0.2, plan: null, scan: Math.floor(rng() * N), sweep: rng() * TAU,
-    path: [], repath: 0, dodge: null, stuck: 0, mineCool: 1.5 + rng(),
+    think: rng() * 0.2, plan: null, F: null, sweep: rng() * TAU,
+    path: [], repath: 0, dodge: null, stuck: 0, mineCool: 1.5 + rng(), idle: 0,
   };
 }
 
 export function updateAI(w, t, dt) {
   const ty = t.type, b = t.brain, tgt = w.targetOf(t);
   b.think -= dt;
-  if (b.think <= 0) {
-    b.think = ty.think + w.rng() * 0.06;
+  if (w.aiTick !== w.time) { w.aiTick = w.time; w.aiPlans = 0; }
+  if (b.think <= 0 && w.aiPlans < 2) {
+    w.aiPlans++;
+    b.think = (ty.think + w.rng() * 0.06) * (t.live >= ty.max ? 2 : 1) / ty.wits;
     const calm = w.time < ty.grace;
-    b.plan = tgt && !calm ? planShot(w, t, tgt, b.plan) : null;
+    b.plan = tgt && !calm ? planShot(w, t, tgt) : null;
     if (ty.speed) watch(w, t);
   }
+  b.idle = (b.plan && b.plan.ok) || !tgt ? 0 : b.idle + dt;
   aim(w, t, tgt, dt);
   if (ty.mines && tgt && t !== w.player) lay(w, t, tgt, dt);
   if (ty.speed) roam(w, t, tgt, dt);
 }
 
 function aim(w, t, tgt, dt) {
-  const ty = t.type, b = t.brain;
-  if (b.plan) {
-    t.turret = turnTo(t.turret, b.plan.ang, ty.turret * dt);
-    if (ty.snipe && Math.abs(wrap(t.turret - b.plan.ang)) < 0.05) t.turret = b.plan.ang;
-    if (t.cool <= 0 && t.live < ty.max && Math.abs(wrap(t.turret - b.plan.ang)) < 0.05) {
-      const g = (w.rng() + w.rng() - w.rng() - w.rng()) * 0.7, a = t.turret + g * ty.err;
-      if (clear(w, t, w.trace(t.x, t.y, a, ty.gun.bounces, 4000, ty.gun.r), ty.gun, tgt) && w.fire(t, a)) {
-        b.plan = null; t.cool += w.rng() * 0.08;
-      }
-    }
-  } else if (tgt) {
+  const ty = t.type, b = t.brain, p = b.plan;
+  if (!p) {
+    if (!tgt) return;
     b.sweep += dt;
     const a = Math.atan2(tgt.y - t.y, tgt.x - t.x) + Math.sin(b.sweep * 0.8 + t.id) * 0.35;
     t.turret = turnTo(t.turret, a, ty.turret * 0.8 * dt);
+    return;
+  }
+  t.turret = turnTo(t.turret, p.ang, ty.turret * dt);
+  if (t.cool > 0 || t.live >= ty.max || !b.F || !tgt) return;
+  const g = (w.rng() + w.rng() - w.rng() - w.rng()) * 0.7, a = t.turret + g * ty.err;
+  const segs = w.trace(t.x, t.y, a, ty.gun.bounces, 4000, ty.gun.r);
+  if (segs[0].d < MUZZLE + 2) return;
+  b.F.shift = w.time - b.F.time;
+  rate(segs, b.F, ty.gun, tgt, null);
+  if (O.raw >= FIRE + (1 - ty.wits) * 0.35 && clear(w, t, segs, ty.gun, tgt) && w.fire(t, a)) {
+    t.cool += w.rng() * 0.05;
+    b.think = 0;
   }
 }
 
-function leadPoint(t, tgt, speed, lead) {
-  let px = tgt.x, py = tgt.y;
-  for (let i = 0; lead && i < 3; i++) {
-    const T = Math.hypot(px - t.x, py - t.y) / speed;
-    px = tgt.x + tgt.vx * T * lead;
-    py = tgt.y + tgt.vy * T * lead;
-  }
-  return [px, py];
+function posAt(pcs, u) {
+  let pc = pcs[0];
+  for (const q of pcs) if (q.t0 <= u) pc = q;
+  return { x: pc.x + pc.vx * (u - pc.t0), y: pc.y + pc.vy * (u - pc.t0) };
 }
 
-function closest(s, tgt, wp, lead) {
-  let px = tgt.x, py = tgt.y, along = 0;
-  for (let i = 0; i < 2; i++) {
-    along = Math.max(0, Math.min(s.d, (px - s.x) * s.dx + (py - s.y) * s.dy));
-    const T = (s.len + along) / wp.speed * lead;
-    px = tgt.x + tgt.vx * T; py = tgt.y + tgt.vy * T;
-  }
-  return [Math.hypot(s.x + s.dx * along - px, s.y + s.dy * along - py), along];
+function futures(w, tgt) {
+  const sp = tgt.type.speed, v = Math.hypot(tgt.vx, tgt.vy), F = { time: w.time, shift: 0, reach: Math.max(sp, v), list: [] };
+  const run = (pcs, x, y, ux, uy, s, t0) => {
+    if (s < 1) { pcs.push({ t0, x, y, vx: 0, vy: 0 }); return; }
+    const h = w.cast(x, y, ux, uy, s * 4, tgt.r), D = h ? Math.max(0, h.t - 1) : s * 4;
+    pcs.push({ t0, x, y, vx: ux * s, vy: uy * s }, { t0: t0 + D / s, x: x + ux * D, y: y + uy * D, vx: 0, vy: 0 });
+  };
+  if (!sp) { F.list.push({ wt: 1, p: [{ t0: 0, x: tgt.x, y: tgt.y, vx: 0, vy: 0 }] }); return F; }
+  const moving = v > 8, ux = moving ? tgt.vx / v : Math.cos(tgt.hull), uy = moving ? tgt.vy / v : Math.sin(tgt.hull);
+  const head = [];
+  run(head, tgt.x, tgt.y, ux, uy, moving ? v : 0, 0);
+  const at = posAt(head, REACT), cut = head.filter((q) => q.t0 < REACT);
+  const branch = (wt, dx, dy, s) => { const pcs = cut.slice(); run(pcs, at.x, at.y, dx, dy, s, REACT); F.list.push({ wt, p: pcs }); };
+  if (moving) F.list.push({ wt: 0.32, p: head });
+  branch(moving ? 0.2 : 0.4, 0, 0, 0);
+  if (!moving) branch(0.15, ux, uy, sp);
+  branch(moving ? 0.16 : 0.15, -ux, -uy, sp);
+  branch(moving ? 0.16 : 0.15, -uy, ux, sp);
+  branch(moving ? 0.16 : 0.15, uy, -ux, sp);
+  return F;
 }
 
-function missOf(w, t, ang, tgt, wp, lead) {
+function gap(s, spd, pcs, shift) {
+  const a0 = s.len / spd + shift, a1 = (s.len + s.d) / spd + shift;
   let best = Infinity;
-  for (const s of w.trace(t.x, t.y, ang, wp.bounces, 4000, wp.r)) {
-    best = Math.min(best, closest(s, tgt, wp, lead)[0]);
-    if (best < tgt.r) break;
+  for (let i = 0; i < pcs.length; i++) {
+    const pc = pcs[i], u0 = Math.max(a0, pc.t0), u1 = Math.min(a1, i + 1 < pcs.length ? pcs[i + 1].t0 : Infinity);
+    if (u0 > u1) continue;
+    const bd = spd * (u0 - shift) - s.len, e = u0 - pc.t0;
+    const rx = s.x + s.dx * bd - pc.x - pc.vx * e, ry = s.y + s.dy * bd - pc.y - pc.vy * e;
+    const vx = s.dx * spd - pc.vx, vy = s.dy * spd - pc.vy, vv = vx * vx + vy * vy;
+    const k = vv > 0 ? Math.max(0, Math.min(u1 - u0, -(rx * vx + ry * vy) / vv)) : 0;
+    const d = Math.hypot(rx + vx * k, ry + vy * k);
+    if (d < best) { best = d; gapT = u0 + k; }
   }
   return best;
 }
 
-function snipe(w, t, tgt) {
-  const ty = t.type, wp = ty.gun, M = 720, ms = new Float32Array(M), step = TAU / M;
-  for (let i = 0; i < M; i++) ms[i] = missOf(w, t, i * step, tgt, wp, ty.lead);
-  const cands = [];
-  for (let i = 0; i < M; i++) if (ms[i] < 80 && ms[i] <= ms[(i + M - 1) % M] && ms[i] <= ms[(i + 1) % M]) cands.push(i);
-  cands.sort((a, b) => ms[a] - ms[b]);
-  let best = null, bl = Infinity;
-  for (const i of cands.slice(0, 6)) {
-    let lo = (i - 1) * step, hi = (i + 1) * step;
-    for (let k = 0; k < 14; k++) {
-      const m1 = lo + (hi - lo) / 3, m2 = hi - (hi - lo) / 3;
-      if (missOf(w, t, m1, tgt, wp, ty.lead) < missOf(w, t, m2, tgt, wp, ty.lead)) hi = m2; else lo = m1;
+function rate(segs, F, wp, tgt, cover) {
+  const R = tgt.r + wp.r - 3, n = segs.length;
+  O.raw = O.res = O.near = 0; O.T = 9;
+  let live = 0, lo = Infinity;
+  for (let k = 0; k < n; k++) {
+    const s = segs[k], q = Math.max(0, Math.min(s.d, (tgt.x - s.x) * s.dx + (tgt.y - s.y) * s.dy));
+    const d = Math.hypot(s.x + s.dx * q - tgt.x, s.y + s.dy * q - tgt.y) - F.reach * ((s.len + s.d) / wp.speed + F.shift);
+    s.lb = d;
+    if (d < lo) lo = d;
+    if (d < R) live++;
+  }
+  if (!live) { O.near = Math.max(0, 1 - Math.max(0, lo - R) / 160); return; }
+  let ts = 0;
+  for (let h = 0; h < F.list.length; h++) {
+    const H = F.list[h];
+    let dmin = Infinity, th = -1;
+    for (let k = 0; k < n; k++) {
+      const s = segs[k];
+      if (s.lb >= R) { if (s.lb < dmin) dmin = s.lb; continue; }
+      const d = gap(s, wp.speed, H.p, F.shift);
+      if (d < dmin) dmin = d;
+      if (d < R) { th = gapT; break; }
     }
-    const a = (lo + hi) / 2, l = judge(w, t, a, tgt, wp, ty.lead);
-    if (l > 0 && l < bl) { bl = l; best = a; }
+    if (th >= 0) { O.raw += H.wt; O.res += H.wt * (cover && cover[h] ? 0.25 : 1); ts += H.wt * th; }
+    O.near += H.wt * Math.max(0, 1 - Math.max(0, dmin - R) / 160);
   }
-  return best === null ? null : { ang: best, bank: true };
+  if (O.raw) O.T = ts / O.raw;
 }
 
-function planShot(w, t, tgt, old) {
-  const ty = t.type, wp = ty.gun, b = t.brain;
-  if (ty.snipe) return snipe(w, t, tgt);
-  const [px, py] = leadPoint(t, tgt, wp.speed, ty.lead);
-  const ang = Math.atan2(py - t.y, px - t.x);
-  if (judge(w, t, ang, tgt, wp, ty.lead) > 0) return { ang };
-  const near = judge(w, t, ang, tgt, wp, ty.lead, 18) > 0;
-  if (!ty.bank || !wp.bounces) return near && w.rng() < 0.6 ? { ang } : null;
-  if (old && old.bank && judge(w, t, old.ang, tgt, wp, ty.lead) > 0) return old;
-  let best = null, bl = Infinity;
-  for (let i = 0; i < ty.bank; i++) {
-    const a = (((b.scan++) * 137) % N) / N * TAU;
-    const l = judge(w, t, a, tgt, wp, ty.lead);
-    if (l > 0 && l < bl) { bl = l; best = a; }
+function covered(w, t, F, tgt) {
+  const c = F.list.map(() => false);
+  for (const b of w.bullets) {
+    if (!b.alive || b.team !== t.team) continue;
+    const segs = w.trace(b.x, b.y, Math.atan2(b.dy, b.dx), b.bounces, b.speed * AHEAD, b.r), R = tgt.r + b.r - 3;
+    for (let h = 0; h < c.length; h++) {
+      if (!c[h]) for (const s of segs) if (gap(s, b.speed, F.list[h].p, F.shift) < R) { c[h] = true; break; }
+    }
   }
-  if (best === null) return near && w.rng() < 0.6 ? { ang } : null;
-  let lo = best, hi = best;
-  for (let k = 1; k <= 6; k++) {
-    if (judge(w, t, best - k * 0.004, tgt, wp, ty.lead) > 0) lo = best - k * 0.004; else break;
-  }
-  for (let k = 1; k <= 6; k++) {
-    if (judge(w, t, best + k * 0.004, tgt, wp, ty.lead) > 0) hi = best + k * 0.004; else break;
-  }
-  return { ang: (lo + hi) / 2, bank: true };
+  return c;
 }
 
-function judge(w, t, ang, tgt, wp, lead, slack = 0) {
-  const segs = w.trace(t.x, t.y, ang, wp.bounces, 4000, wp.r);
-  if (segs[0].d < MUZZLE + 2) return 0;
-  let first = 0;
-  for (const s of segs) {
-    const [miss, along] = closest(s, tgt, wp, lead);
-    if (miss < tgt.r + wp.r + 1 + slack) { first = s.len + along; break; }
+function score(w, t, ang, F, wp, tgt, cover) {
+  const segs = w.trace(t.x, t.y, ang, wp.bounces, wp.speed * AHEAD, wp.r);
+  if (segs[0].d < MUZZLE + 2) { O.raw = O.near = 0; return -Infinity; }
+  rate(segs, F, wp, tgt, cover);
+  if (O.raw < FIRE + (1 - t.type.wits) * 0.35) return -Infinity;
+  const last = segs[segs.length - 1], life = (last.len + last.d) / wp.speed;
+  return O.res + O.raw * 0.25 - O.T * 0.03 - (t.type.max === 1 ? life * 0.05 : 0);
+}
+
+function planShot(w, t, tgt) {
+  const ty = t.type, wp = ty.gun, F = t.brain.F = futures(w, tgt), cover = covered(w, t, F, tgt), step = TAU / M;
+  const val = new Float64Array(M);
+  let pre = Math.atan2(tgt.y - t.y, tgt.x - t.x), preV = 0;
+  for (let i = 0; i < M; i++) {
+    val[i] = score(w, t, i * step, F, wp, tgt, cover);
+    if (O.near > preV) { preV = O.near; pre = i * step; }
   }
-  return first && clear(w, t, segs, wp, tgt) ? first : 0;
+  const peaks = [];
+  for (let i = 0; i < M; i++) {
+    const v = val[i];
+    if (v > -Infinity && v >= val[(i + M - 1) % M] && v >= val[(i + 1) % M]) peaks.push(i);
+  }
+  peaks.sort((a, b) => val[b] - val[a]);
+  let best = null, bv = -Infinity;
+  for (const i of peaks.slice(0, 4)) {
+    const fs = [];
+    for (let k = -FINE; k <= FINE; k++) fs.push(score(w, t, (i + k / FINE) * step, F, wp, tgt, cover));
+    let top = -Infinity, at = FINE;
+    fs.forEach((v, k) => { if (v > top) { top = v; at = k; } });
+    let lo = at, hi = at;
+    while (lo > 0 && fs[lo - 1] >= top - 0.02) lo--;
+    while (hi < fs.length - 1 && fs[hi + 1] >= top - 0.02) hi++;
+    const ang = (i + ((lo + hi) / 2 - FINE) / FINE) * step;
+    if (top <= bv) continue;
+    if (!clear(w, t, w.trace(t.x, t.y, ang, wp.bounces, 4000, wp.r), wp, tgt)) continue;
+    bv = top; best = ang;
+  }
+  return best === null ? { ang: pre, ok: false } : { ang: best, ok: true };
 }
 
 function clear(w, t, segs, wp, tgt) {
@@ -140,7 +189,11 @@ function clear(w, t, segs, wp, tgt) {
       if (near(0)[0] < o.r + wp.r + 12) return false;
       let T = s.len / wp.speed, d = 0;
       for (let i = 0; i < 3; i++) [d, T] = near(T);
-      if (d < o.r + wp.r + 12 + Math.min(T, 2) * o.type.speed * 0.25) return false;
+      if (d < o.r + wp.r + 12 + Math.min(T, 2.5) * o.type.speed * 0.35) return false;
+      for (const p of (o.brain && o.brain.path || []).slice(0, 2)) {
+        const q = Math.max(0, Math.min(s.d, (p.x - s.x) * s.dx + (p.y - s.y) * s.dy));
+        if (Math.hypot(s.x + s.dx * q - p.x, s.y + s.dy * q - p.y) < o.r + wp.r + 10) return false;
+      }
     }
     for (const m of w.mines) {
       const q = Math.max(0, Math.min(s.d, (m.x - s.x) * s.dx + (m.y - s.y) * s.dy));
@@ -164,23 +217,40 @@ function watch(w, t) {
       return;
     }
   }
-  if (b.dodge) return;
+  const segs = [], hit = t.r + 14;
   for (const s of w.bullets) {
-    if ((s.owner === t && !s.bounced) || (!w.friendlyFire && s.team === t.team)) continue;
-    const rx = t.x - s.x, ry = t.y - s.y, along = rx * s.dx + ry * s.dy;
-    if (along < 0 || along > s.speed * 0.7) continue;
-    const side = rx * -s.dy + ry * s.dx;
-    if (Math.abs(side) > t.r + s.r + 10) continue;
-    const wall = w.cast(s.x, s.y, s.dx, s.dy, along, s.r);
-    if (wall && wall.t < along - t.r) continue;
-    if (s.owner !== t && w.rng() > t.type.dodge) { b.dodge = { x: 0, y: 0, left: 0.3, idle: true }; return; }
-    let k = side >= 0 ? 1 : -1;
-    const free = (q) => w.open(Math.floor((t.x - s.dy * q * 30) / CELL), Math.floor((t.y + s.dx * q * 30) / CELL));
-    if (!free(k) && free(-k)) k = -k;
-    b.dodge = { x: -s.dy * k, y: s.dx * k, left: 0.3 };
-    b.repath = 0;
-    return;
+    if (!s.alive || (!w.friendlyFire && s.team === t.team && s.owner !== t)) continue;
+    const look = s.speed * 0.9;
+    if (Math.hypot(t.x - s.x, t.y - s.y) > look + hit + 60) continue;
+    w.trace(s.x, s.y, Math.atan2(s.dy, s.dx), s.bounces, look, s.r).forEach((g, k) => {
+      if (k || s.owner !== t || s.bounced) segs.push({ g, s });
+    });
   }
+  if (!segs.length) { if (b.dodge && !b.dodge.mine) b.dodge = null; return; }
+  const prof = (h, g) => { const a = h - Math.atan2(g.dy, g.dx); return HALF * (Math.abs(Math.cos(a)) + Math.abs(Math.sin(a))); };
+  const sp = t.type.speed, room = (pcs, h) => {
+    let m = Infinity;
+    for (const { g, s } of segs) m = Math.min(m, gap(g, s.speed, pcs, 0) - s.r - prof(h, g));
+    for (const mn of w.mines) if (mn.fuse >= 0) m = Math.min(m, Math.hypot(pcs[pcs.length - 1].x - mn.x, pcs[pcs.length - 1].y - mn.y) - BLAST_R);
+    return m;
+  };
+  const path = (ux, uy) => {
+    if (!ux && !uy) return [{ t0: 0, x: t.x, y: t.y, vx: 0, vy: 0 }];
+    const h = w.cast(t.x, t.y, ux, uy, sp, t.r), D = h ? Math.max(0, h.t - 1) : sp;
+    return [{ t0: 0, x: t.x, y: t.y, vx: ux * sp, vy: uy * sp }, { t0: D / sp, x: t.x + ux * D, y: t.y + uy * D, vx: 0, vy: 0 }];
+  };
+  const goal = b.path[0], gx = goal ? goal.x - t.x : 0, gy = goal ? goal.y - t.y : 0, gl = Math.hypot(gx, gy) || 1;
+  const now = room(goal && gl > 6 ? path(gx / gl, gy / gl) : path(0, 0), goal && gl > 6 ? Math.atan2(gy, gx) : t.hull);
+  if (now > 12) { if (b.dodge && !b.dodge.mine) b.dodge = null; return; }
+  if (!segs.some(({ s }) => s.owner === t) && w.rng() > t.type.dodge) { b.dodge = { x: 0, y: 0, left: 0.3, idle: true }; return; }
+  let bx = 0, by = 0, bs = room(path(0, 0), t.hull) - 6;
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * TAU, ux = Math.cos(a), uy = Math.sin(a);
+    const sc = Math.min(room(path(ux, uy), a), 40) + ((ux * gx + uy * gy) / gl) * 3;
+    if (sc > bs) { bs = sc; bx = ux; by = uy; }
+  }
+  b.dodge = { x: bx, y: by, left: 0.25 };
+  b.repath = 0;
 }
 
 function lay(w, t, tgt, dt) {
@@ -227,23 +297,30 @@ function roam(w, t, tgt, dt) {
 }
 
 function route(w, t, tgt) {
-  const ty = t.type, b = t.brain;
-  b.repath = 1.4 + w.rng() * 1.8;
+  const ty = t.type, b = t.brain, hunt = t === w.player ? 0 : Math.min(1, Math.max(0, b.idle - 1.5 / ty.wits) / 4);
+  b.repath = (1.4 + w.rng() * 1.8) * (1 - hunt * 0.5);
   b.path = [];
   if (!tgt) return;
   const f = w.bfs(t.x, t.y, true);
   if (f.cells.length < 2) return;
   const pf = w.fieldTo(tgt).dist, near = f.cells.filter((i) => f.dist[i] > 0 && f.dist[i] <= 6);
   if (!near.length) return;
+  const keep = ty.keep - (ty.keep - 2.5) * hunt, pals = w.tanks.filter((o) => o !== t && o.alive && o.team === t.team);
   let best = -1, bs = -Infinity;
   for (let k = 0; k < 16; k++) {
     const i = near[Math.floor(w.rng() * near.length)];
     const { x, y } = w.center(i);
     const e = Math.hypot(tgt.x - x, tgt.y - y), d = pf[i] >= 0 ? pf[i] : e / CELL;
-    let s = -Math.abs(d - ty.keep) + w.rng() * ty.wander;
-    if (w.sees(x, y, tgt.x, tgt.y, 4)) s += ty.los;
+    let s = -Math.abs(d - keep) + w.rng() * ty.wander * (1 - hunt * 0.6);
+    if (w.sees(x, y, tgt.x, tgt.y, 4)) s += ty.los + hunt * 5;
     if (e < CELL * 3) s -= 5;
     for (const o of w.tanks) if (o !== t && o.alive && o.team === t.team && Math.hypot(o.x - x, o.y - y) < CELL * 2.5) s -= 2;
+    const a = Math.atan2(y - tgt.y, x - tgt.x);
+    for (const o of pals) {
+      if (Math.abs(wrap(Math.atan2(o.y - tgt.y, o.x - tgt.x) - a)) < 0.5) s -= 0.6 + 1.2 * hunt;
+      const lx = tgt.x - o.x, ly = tgt.y - o.y, ll = Math.hypot(lx, ly) || 1, q = ((x - o.x) * lx + (y - o.y) * ly) / ll;
+      if (q > 0 && q < ll && Math.abs((x - o.x) * ly - (y - o.y) * lx) / ll < 30) s -= 3;
+    }
     for (const m of w.mines) if (Math.hypot(m.x - x, m.y - y) < BLAST_R + 30) s -= 9;
     if (s > bs) { bs = s; best = i; }
   }

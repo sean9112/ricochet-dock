@@ -4,6 +4,7 @@ export const ROWS = 13;
 export const W = COLS * CELL;
 export const H = ROWS * CELL;
 const TANK_R = 14;
+export const HALF = 12;
 export const STEP = 1 / 120;
 export const START_LIVES = 3;
 export const BONUS_EVERY = 5;
@@ -18,7 +19,7 @@ const WEAPONS = {
 
 export const SPEED = { fixed: 0, slow: 50, fast: 150, turbo: 200 };
 const dodgeOf = (speed) => ({ 0: 0, 50: 0.3, 150: 0.9, 200: 1 })[speed];
-const AI = { think: 0.1, grace: 0.9, cool: 0.14, err: 0.02, lead: 0.8, bank: 40, keep: 6, los: 0, wander: 3, turret: 4, mines: 0 };
+const AI = { think: 0.1, grace: 0.9, cool: 0.14, err: 0.02, keep: 6, los: 0, wander: 3, turret: 4, mines: 0, wits: 1 };
 const tank = (o) => ({ r: TANK_R, ...AI, dodge: dodgeOf(o.speed), gun: WEAPONS[o.weapon], ...o });
 
 export const TYPES = {
@@ -29,33 +30,33 @@ export const TYPES = {
   }),
   1: tank({
     name: '樁砲', speed: SPEED.fixed, weapon: 'shell', max: 1,
-    body: '#8d99ae', dark: '#4a5568', accent: '#e9ecef',
+    body: '#8d99ae', dark: '#4a5568', accent: '#e9ecef', wits: 0.4,
     turret: 2.6,
   }),
   2: tank({
     name: '拖船', speed: SPEED.slow, weapon: 'shell', max: 1,
-    body: '#7d9a4e', dark: '#45602a', accent: '#d9ecb4',
+    body: '#7d9a4e', dark: '#45602a', accent: '#d9ecb4', wits: 0.45,
     keep: 7, wander: 9,
   }),
   3: tank({
     name: '魚叉', speed: SPEED.slow, weapon: 'rocket', max: 1,
-    body: '#d64545', dark: '#7d1f1f', accent: '#ffd6d6',
+    body: '#d64545', dark: '#7d1f1f', accent: '#ffd6d6', wits: 0.5,
     keep: 8, los: 2.5, wander: 2,
   }),
   4: tank({
     name: '布雷', speed: SPEED.fast, weapon: 'shell', max: 1, mines: 5, layer: true,
-    body: '#f2c230', dark: '#8a6a00', accent: '#2b2b2b',
+    body: '#f2c230', dark: '#8a6a00', accent: '#2b2b2b', wits: 0.55,
     keep: 4, los: -1, wander: 6,
   }),
   5: tank({
     name: '連珠', speed: SPEED.slow, weapon: 'shell', max: 5,
-    body: '#f28c28', dark: '#8f4a0c', accent: '#ffe0b8',
+    body: '#f28c28', dark: '#8f4a0c', accent: '#ffe0b8', wits: 0.45,
     keep: 7, los: 1.5,
   }),
   6: tank({
     name: '燈塔', speed: SPEED.fixed, weapon: 'lance', max: 1,
     body: '#f4f1ea', dark: '#9a8f80', accent: '#e63946',
-    turret: 4.5, bank: 70, snipe: true, err: 0, lead: 1,
+    turret: 4.5, err: 0,
   }),
   7: tank({
     name: '獵犬', speed: SPEED.fast, weapon: 'shell', max: 5, mines: 2,

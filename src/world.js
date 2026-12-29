@@ -1,4 +1,4 @@
-import { CELL, COLS, ROWS, W, H, TYPES, BLAST_R, MINE_HIT, MUZZLE } from './config.js';
+import { CELL, COLS, ROWS, W, H, TYPES, BLAST_R, MINE_HIT, MUZZLE, HALF } from './config.js';
 import { updateAI, newBrain } from './ai.js';
 import { wrap, turnTo } from './util.js';
 
@@ -337,10 +337,16 @@ export class World {
     const sx = b.x - x0, sy = b.y - y0, L2 = sx * sx + sy * sy;
     for (const t of this.tanks) {
       if (!t.alive || (t === b.owner && !b.bounced) || (!this.friendlyFire && t.team === b.team)) continue;
-      let k = L2 > 0 ? ((t.x - x0) * sx + (t.y - y0) * sy) / L2 : 0;
-      k = Math.max(0, Math.min(1, k));
+      const c = Math.cos(t.hull), s = Math.sin(t.hull);
+      const box = (k) => {
+        const dx = x0 + sx * k - t.x, dy = y0 + sy * k - t.y;
+        return Math.hypot(Math.max(0, Math.abs(dx * c + dy * s) - HALF), Math.max(0, Math.abs(dy * c - dx * s) - HALF));
+      };
+      let k = L2 > 0 ? Math.max(0, Math.min(1, ((t.x - x0) * sx + (t.y - y0) * sy) / L2)) : 0;
+      if (box(0) < box(k)) k = 0;
+      if (box(1) < box(k)) k = 1;
       const px = x0 + sx * k, py = y0 + sy * k;
-      if (Math.hypot(t.x - px, t.y - py) < t.r + b.r - 1) {
+      if (box(k) < b.r - 0.5) {
         b.x = px; b.y = py;
         if (t.shield > 0) { this.endBullet(b, 'pop'); return true; }
         this.endBullet(b);
