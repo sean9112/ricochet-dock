@@ -89,6 +89,17 @@ python3 -m http.server 8000
 | `src/stage.js`、`src/bake.js`、`src/sprites.js`、`src/effects.js` | Phaser 場景、預先繪製的地面與物件、戰車圖、粒子特效 |
 | `src/audio.js`、`src/music.js` | 合成音效與依戰車變化的配樂 |
 | `src/lang.js`、`src/i18n.js`、`src/icons.js` | 五種語言的介面文字、語言偵測與字型、介面圖示 |
+| `docs/level-design.md`、`tools/playtest.mjs` | 地圖設計方法（所有關卡與對戰地圖都照這個方法設計）；模擬一關或一張對戰地圖，列出每種戰車的擊殺方式與難度 |
+
+## 地圖設計
+
+所有關卡與對戰地圖一律依照 [`docs/level-design.md`](docs/level-design.md) 設計：同一關的戰車互相搭配，地形為它們的戰術服務。用模擬檢查每種戰車的擊殺方式和難度：
+
+```sh
+node tools/playtest.mjs 22 128
+node tools/playtest.mjs 22 128 新地圖.json
+node tools/playtest.mjs harbor-canal 4
+```
 
 ## 測試
 
