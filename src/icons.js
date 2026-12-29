@@ -1,4 +1,4 @@
-export const ICON = {
+const ICON = {
   mode: 'M5 19 19 5M14 5h5v5M5 5l14 14M10 19H5v-5',
   ff: 'M12 5.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13M12 2v4M12 18v4M2 12h4M18 12h4',
   speed: 'M5 6l6 6-6 6M12 6l6 6-6 6',

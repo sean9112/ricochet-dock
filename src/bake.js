@@ -510,14 +510,8 @@ export function bulletImage(look, team, px) {
 
 export function fxTextures() {
   const out = {};
-  const radial = (stops, size = 128) => {
-    const [c, g] = layer(size, size, 1), f = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-    for (const [k, col] of stops) f.addColorStop(k, col);
-    g.fillStyle = f; g.fillRect(0, 0, size, size);
-    return c;
-  };
-  out.glow = radial([[0, 'rgba(255,255,255,1)'], [0.18, 'rgba(255,255,255,.55)'], [0.55, 'rgba(255,255,255,.16)'], [1, 'rgba(255,255,255,0)']]);
-  out.orb = radial([[0, 'rgba(255,255,255,1)'], [0.4, 'rgba(255,255,255,.85)'], [0.7, 'rgba(255,255,255,.25)'], [1, 'rgba(255,255,255,0)']], 64);
+  out.glow = radial(128, [[0, 'rgba(255,255,255,1)'], [0.18, 'rgba(255,255,255,.55)'], [0.55, 'rgba(255,255,255,.16)'], [1, 'rgba(255,255,255,0)']]);
+  out.orb = radial(64, [[0, 'rgba(255,255,255,1)'], [0.4, 'rgba(255,255,255,.85)'], [0.7, 'rgba(255,255,255,.25)'], [1, 'rgba(255,255,255,0)']]);
   const [puff, p] = layer(128, 128, 1), rnd = random(5);
   for (let i = 0; i < 9; i++) {
     const a = rnd() * TAU, d = rnd() * 22, x = 64 + Math.cos(a) * d, y = 64 + Math.sin(a) * d, r = 26 + rnd() * 16;
@@ -545,7 +539,7 @@ export function fxTextures() {
   const [tread, tr] = layer(6, 34, 2);
   tr.fillStyle = 'rgba(25,20,15,1)'; tr.fillRect(1.5, 2, 3, 7); tr.fillRect(1.5, 25, 3, 7);
   out.tread = tread;
-  out.scorch = radial([[0, 'rgba(20,15,15,.55)'], [0.6, 'rgba(20,15,15,.25)'], [1, 'rgba(20,15,15,0)']], 64);
+  out.scorch = radial(64, [[0, 'rgba(20,15,15,.55)'], [0.6, 'rgba(20,15,15,.25)'], [1, 'rgba(20,15,15,0)']]);
   const [shadow, sh] = layer(64, 52, 2);
   sh.fillStyle = '#000'; rr(sh, 2, 2, 60, 48, 12); sh.fill();
   out.tankShadow = shadow;

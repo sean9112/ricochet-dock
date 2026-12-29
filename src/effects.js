@@ -33,19 +33,19 @@ export class Effects {
   }
 
   make(tex, blend, depth, extra = {}) {
-    const self = this, size = SIZE[tex];
+    const size = SIZE[tex];
     const e = this.scene.add.particles(0, 0, tex, {
       emitting: false,
       blendMode: blend,
-      lifespan: { onEmit: () => self.v('life', 300) },
-      speed: { onEmit: () => self.v('speed', 0) },
+      lifespan: { onEmit: () => this.v('life', 300) },
+      speed: { onEmit: () => this.v('speed', 0) },
       rotate: {
         onEmit: (p) => {
-          p.__dir = self.v('angle', R() * 360);
-          p.__spin = self.v('spin', 0);
-          p.__drag = self.v('drag', 0);
-          p.__fade = self.cur.fade || 'out';
-          return self.cur.face === false ? R() * 360 : p.__dir;
+          p.__dir = this.v('angle', R() * 360);
+          p.__spin = this.v('spin', 0);
+          p.__drag = this.v('drag', 0);
+          p.__fade = this.cur.fade || 'out';
+          return this.cur.face === false ? R() * 360 : p.__dir;
         },
         onUpdate: (p, k, t, value) => {
           if (p.__drag) { const f = 1 - p.__drag / 60; p.velocityX *= f; p.velocityY *= f; }
@@ -54,14 +54,14 @@ export class Effects {
       },
       angle: { onEmit: (p) => p.__dir },
       scale: {
-        onEmit: (p) => { p.__s0 = self.v('size', 8) / size; p.__s1 = p.__s0 * self.v('grow', 1); return p.__s0; },
+        onEmit: (p) => { p.__s0 = this.v('size', 8) / size; p.__s1 = p.__s0 * this.v('grow', 1); return p.__s0; },
         onUpdate: (p, k, t) => p.__s0 + (p.__s1 - p.__s0) * (p.__fade === 'ring' ? Math.sqrt(t) : t),
       },
       alpha: {
-        onEmit: (p) => { p.__a0 = self.v('alpha', 1) * (blend === 'ADD' ? self.addK : 1); return p.__a0; },
+        onEmit: (p) => { p.__a0 = this.v('alpha', 1) * (blend === 'ADD' ? this.addK : 1); return p.__a0; },
         onUpdate: (p, k, t) => (p.__fade === 'smoke' ? Math.min(1, t * 6) * (1 - t) ** 1.2 : p.__fade === 'chip' ? Math.min(1, (1 - t) * 3) : (1 - t) ** 1.4) * p.__a0,
       },
-      tint: { onEmit: () => self.v('color', 0xffffff) },
+      tint: { onEmit: () => this.v('color', 0xffffff) },
       ...extra,
     });
     e.setDepth(depth);
@@ -100,8 +100,8 @@ export class Effects {
     return [Math.cos(a) * q, Math.sin(a) * q];
   }
 
-  trail(b, team, dt) {
-    const tc = teamColor(team), big = b.look !== 'shell';
+  trail(b) {
+    const tc = teamColor(b.team), big = b.look !== 'shell';
     this.emit('orb', b.x, b.y - 9, 1, { life: big ? 230 : 160, size: big ? 10 : 7, grow: 0.1, alpha: 0.75, color: tc.trail });
     if (b.look === 'rocket' && R() < 0.6) this.emit('smoke', b.x - b.dx * 10, b.y - b.dy * 10, 1, { life: 520, size: 8, grow: 2.4, alpha: 0.5, color: 0xf0ecf8, speed: [0, 10], fade: 'smoke', face: false });
   }

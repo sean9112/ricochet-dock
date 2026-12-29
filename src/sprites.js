@@ -281,19 +281,18 @@ export class TankSprite {
 
 }
 
-export const LIFT = 5, TURRET_LIFT = 3;
+export const LIFT = 5, TURRET_LIFT = 3, HULL_Z = [0, 1.25, 2.5, 3.75], TURRET_Z = [0, 1.5];
 
 function drawTank(g, spr, t) {
-  const s = spr.size, h = s / 2, tf = Math.floor(t.dist / 3) % 2;
-  const kx = Math.cos(t.turret) * t.recoil * 3, ky = Math.sin(t.turret) * t.recoil * 3;
+  const s = spr.size, h = s / 2;
   g.save();
   g.translate(t.x, t.y);
-  for (let z = 0; z < LIFT; z += 1.25) { g.save(); g.translate(0, -z); g.rotate(t.hull); g.drawImage(spr.hullMask, -h, -h, s, s); g.restore(); }
+  for (const z of HULL_Z) { g.save(); g.translate(0, -z); g.rotate(t.hull); g.drawImage(spr.hullMask, -h, -h, s, s); g.restore(); }
   g.save(); g.translate(0, -LIFT); g.rotate(t.hull);
-  g.drawImage(spr.hull[tf], -h, -h, s, s);
+  g.drawImage(spr.hull[0], -h, -h, s, s);
   g.restore();
-  g.translate(-kx, -LIFT - ky);
-  for (let z = 0; z < TURRET_LIFT; z += 1.5) { g.save(); g.translate(0, -z); g.rotate(t.turret); g.drawImage(spr.turretMask, -h, -h, s, s); g.restore(); }
+  g.translate(0, -LIFT);
+  for (const z of TURRET_Z) { g.save(); g.translate(0, -z); g.rotate(t.turret); g.drawImage(spr.turretMask, -h, -h, s, s); g.restore(); }
   g.translate(0, -TURRET_LIFT); g.rotate(t.turret);
   g.drawImage(spr.turret, -h, -h, s, s);
   g.restore();
@@ -353,7 +352,7 @@ export function portrait(kind, size) {
   g.scale(k, k);
   const spr = new TankSprite(kind, k);
   const sz = 46;
-  const t = { x: sz / 2, y: sz / 2 + 4, hull: -0.6, turret: -0.6, dist: 0, recoil: 0 };
+  const t = { x: sz / 2, y: sz / 2 + 4, hull: -0.6, turret: -0.6 };
   g.globalAlpha = 0.25; g.fillStyle = '#000'; g.beginPath(); g.ellipse(t.x + 2, t.y + 3, sz * 0.36, sz * 0.26, 0, 0, TAU); g.fill(); g.globalAlpha = 1;
   drawTank(g, spr, t);
   return c;

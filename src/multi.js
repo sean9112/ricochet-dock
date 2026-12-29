@@ -69,8 +69,7 @@ export function createMulti(ctx) {
     try { name = localStorage.getItem(NAME_KEY) || ''; } catch {}
     $('mpNameInput').value = name;
     $('mpCode').value = preset;
-    $('mpNameForm').hidden = false;
-    $('mpPick').hidden = true;
+    nameStep(true);
     $('mpName').hidden = false;
     setTimeout(() => $('mpNameInput').focus(), 50);
   }
@@ -81,11 +80,12 @@ export function createMulti(ctx) {
     if (!name) { const el = $('mpNameInput'); el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); el.focus(); return; }
     try { localStorage.setItem(NAME_KEY, name); } catch {}
     $('mpWho').textContent = name;
-    $('mpNameForm').hidden = true;
-    $('mpPick').hidden = false;
+    nameStep(false);
     audio.play('click');
     if (validCode($('mpCode').value)) join(e);
   }
+
+  function nameStep(on) { $('mpNameForm').hidden = !on; $('mpPick').hidden = on; }
 
   const myName = () => { try { return localStorage.getItem(NAME_KEY) || T('player'); } catch { return T('player'); } };
 
@@ -176,6 +176,7 @@ export function createMulti(ctx) {
     }
     if (client && !hosting && link && hiddenAt && Date.now() - hiddenAt > 8000) lost('timeout');
     hiddenAt = 0;
+    if (hosting) wake(true);
   });
 
   const box = () => document.querySelector('#lobby .lobby');
@@ -203,7 +204,6 @@ export function createMulti(ctx) {
       if (!on && lock) { await lock.release(); lock = null; }
     } catch {}
   }
-  document.addEventListener('visibilitychange', () => { if (hosting && document.visibilityState === 'visible') wake(true); });
 
   function quit(text) {
     leaving = true;
@@ -213,18 +213,22 @@ export function createMulti(ctx) {
     const l = link, h = hosting;
     if (h) h.close();
     if (l) setTimeout(() => l.close(), 120);
-    client = null; link = null; hosting = null; stage = 'off'; lastWorld = null;
+    client = null; link = null; hosting = null; stage = 'off';
     wake(false);
-    for (const id of ['netMenu', 'netResult', 'mpName']) $(id).hidden = true;
+    resetGame();
+    $('mpName').hidden = true;
+    try { history.replaceState(null, '', location.pathname + location.search); } catch {}
+    ctx.goTitle();
+    if (text) { open(); nameStep(false); $('mpWho').textContent = myName(); msg(text); }
+  }
+
+  function resetGame() {
+    for (const id of ['netMenu', 'netResult', 'nmWho', 'watching']) $(id).hidden = true;
     $('feed').replaceChildren();
-    $('watching').hidden = true;
     document.body.classList.remove('coop');
     if (pauseShown) audio.pauseSong(false);
     pauseShown = false;
-    $('nmWho').hidden = true;
-    try { history.replaceState(null, '', location.pathname + location.search); } catch {}
-    ctx.goTitle();
-    if (text) { open(); $('mpPick').hidden = false; $('mpNameForm').hidden = true; $('mpWho').textContent = myName(); msg(text); }
+    lastWorld = null;
   }
 
   const find = (id) => client && client.room && [...client.room.slots, ...client.room.bench].find((p) => p && p.id === id);
@@ -247,8 +251,8 @@ export function createMulti(ctx) {
     const side = seatNo < 0 ? -1 : seatNo < SEATS ? 0 : 1;
     const look = (p, i) => {
       if (p.id === client.id) return 'player';
-      const team = coop || i < SEATS ? 0 : 1;
       if (coop) return 'ally';
+      const team = i < SEATS ? 0 : 1;
       return side < 0 ? (team ? 'foe' : 'player') : team === side ? 'ally' : 'foe';
     };
     const seat = (p, i) => {
@@ -356,9 +360,7 @@ export function createMulti(ctx) {
       audio.play('go'); audio.intensity(2);
       return;
     }
-    const counts = ctx.tally(w.tanks.filter((x) => x.alive && !x.owner)), kinds = Object.keys(counts).sort(ctx.byOrder);
-    ctx.showCard(`<p class="no">${T('levelN', { n: m.level + 1 })}</p><h2>${esc(levelName(m.level))}</h2><div class="chips"></div><p class="count"></p>`, '');
-    $('card').querySelector('.chips').append(...kinds.map((k) => ctx.chip(k, counts[k], 36)));
+    ctx.levelCard(m.level, w.tanks.filter((x) => x.alive && !x.owner), '<p class="count"></p>');
   }
 
   function countdown() {
@@ -407,10 +409,8 @@ export function createMulti(ctx) {
       case 'over': overAt = now() + 1.6; audio.stopSong(0.8); break;
       case 'clear':
         if (client.world.player) ctx.unlock(n.level + 1);
-        ctx.showCard(`<p class="no">${T('levelN', { n: n.level + 1 })}</p><h2>${T('clear')}</h2><div class="chips"><span>⏱ ${T('secs', { s: n.time.toFixed(1) })}</span></div>`, 'big');
+        ctx.clearCard(n.level, n.time);
         cardKey = 'held';
-        audio.stopSong(0.5);
-        audio.jingle('clear');
         break;
       case 'fail':
         ctx.showCard(`<p class="no">${T('levelN', { n: n.level + 1 })}</p><h2>${T('over')}</h2><p class="count">${T('backRoom')}</p>`, '');
@@ -475,8 +475,7 @@ export function createMulti(ctx) {
     $('netMenu').hidden = true;
     pauseShown = false;
     if (coop) return;
-    const zone = arena(w.level.id) ? arena(w.level.id).zone : 0;
-    audio.song(ctx.SONG[zone]);
+    audio.song(ctx.SONG[zoneNow()]);
     audio.intensity(1);
     const t = client.match.tank, kinds = ['1'];
     kinds.push(t.speed === 'slow' ? '2' : '7');
@@ -484,22 +483,13 @@ export function createMulti(ctx) {
     if (t.max >= 4) kinds.push('5');
     if (t.mines >= 3) kinds.push('4');
     if (t.bounces >= 2) kinds.push('6');
-    audio.layers(kinds.slice(-3));
+    ctx.setLayers(kinds.slice(-3));
     audio.play('start');
   }
 
   function toLobby() {
     stage = 'lobby';
-    document.body.classList.remove('coop');
-    if (pauseShown) audio.pauseSong(false);
-    pauseShown = false;
-    $('nmWho').hidden = true;
-    $('netResult').hidden = true;
-    $('netMenu').hidden = true;
-    $('feed').replaceChildren();
-    $('watching').hidden = true;
-    ctx.hideCard();
-    lastWorld = null;
+    resetGame();
     client.world = null;
     ctx.setMode('lobby');
     ctx.goLobby();
@@ -589,16 +579,9 @@ export function createMulti(ctx) {
     const down = !!(w.player && !w.player.alive && !m.held);
     status(down ? 'wait' : 'eye', T(down ? 'waitMate' : 'watching'));
     $('watching').hidden = !(stage === 'game' && (sideOf() === null || down));
-    const foes = w.tanks.filter((t) => t.alive && !t.owner), left = ctx.tally(foes);
-    const key = JSON.stringify(left) + document.body.className;
-    if (key !== foesKey) {
-      foesKey = key;
-      const sum = ctx.chip('foe', foes.length, document.body.classList.contains('side') ? 26 : 30);
-      sum.className = 'sum';
-      sum.setAttribute('aria-label', T('foesSum', { n: foes.length }));
-      $('foes').replaceChildren(...Object.keys(left).sort(ctx.byOrder).map((k) => ctx.chip(k, left[k], 30)), sum);
-      $('foes').hidden = !foes.length;
-    }
+    const foes = w.tanks.filter((t) => t.alive && !t.owner);
+    const key = foes.map((t) => t.kind).sort().join() + document.body.className;
+    if (key !== foesKey) { foesKey = key; ctx.foesBar(foes); }
     if (m.held || client.clock() < 0) return;
     audio.intensity(foes.length === 1 ? 3 : 2);
     ctx.setLayers(foes.map((t) => t.kind));
@@ -630,18 +613,8 @@ export function createMulti(ctx) {
       const [x, y] = input.axis();
       client.steer(x, y);
       if (p && p.alive) { aim = ctx.aimPoint(p); if (aim) client.aim(Math.atan2(aim.y - p.y, aim.x - p.x)); }
-      const t = now();
-      for (let k = input.takeMines(); k > 0; k--) if (client.live && !client.mine()) audio.play('empty');
-      for (const s of input.takeShots()) queued.push({ s, until: t + 0.35 });
-      if (queued.length > 3) queued.splice(0, queued.length - 3);
-      while (queued.length && (!client.live || t > queued[0].until)) queued.shift();
-      if (queued.length && p && p.cool <= 0) {
-        const { s } = queued.shift();
-        let ang = p.turret;
-        if (s.dir) { const [ax, ay] = s.dir; ang = Math.atan2(ay, ax); }
-        else if (!s.pad) { const a = view.toWorld(s.sx, s.sy); ang = Math.atan2(a.y - p.y, a.x - p.x); }
-        client.fire(ang);
-      }
+      const ang = ctx.shots(queued, p, client.live, () => client.mine());
+      if (ang !== null) client.fire(ang);
     } else { input.takeShots(); input.takeMines(); }
     client.frame(real);
     for (const n of client.notes.splice(0)) note(n);
@@ -668,9 +641,9 @@ export function createMulti(ctx) {
     if (client.clock() < 0.6 && cardKey !== 'done' && cardKey !== 'round') countdown();
     else if (cardKey === 'round' && client.clock() < 0) cardKey = '';
     if (dead && cp && !cp.alive) {
-      const rest = m.kind === 'coop' ? T('waitMate') : m.mode === 'tdm' ? T('respawn', { n: Math.max(1, Math.ceil(MODES.tdm.respawn - (now() - dead.at))) }) : T('waitRound');
-      const left = Math.max(1, Math.ceil(MODES.tdm.respawn - (now() - dead.at)));
-      if (m.kind !== 'coop' && m.mode === 'tdm') status('respawn', rest, left); else status('wait', rest);
+      const left = Math.max(1, Math.ceil(MODES.tdm.respawn - (now() - dead.at))), tdm = m.kind !== 'coop' && m.mode === 'tdm';
+      const rest = m.kind === 'coop' ? T('waitMate') : tdm ? T('respawn', { n: left }) : T('waitRound');
+      if (tdm) status('respawn', rest, left); else status('wait', rest);
       $('watching').hidden = false;
       if (now() - dead.at > 1.6) {
         if (cardKey !== 'gone' && cardKey !== 'round') { ctx.hideCard(); cardKey = 'gone'; }
@@ -710,7 +683,7 @@ export function createMulti(ctx) {
   $('mpCode').addEventListener('input', () => { const v = $('mpCode').value.toUpperCase().replace(/[^0-9A-Z]/g, ''); if (v !== $('mpCode').value) $('mpCode').value = v; });
   const on = ctx.on;
   on('mpCreate', () => create());
-  on('mpRename', () => { $('mpNameForm').hidden = false; $('mpPick').hidden = true; $('mpNameInput').focus(); });
+  on('mpRename', () => { nameStep(true); $('mpNameInput').focus(); });
   on('nmResume', resume);
   on('nmEnd', () => { $('netMenu').hidden = true; if (client) client.act({ type: 'end' }); });
   on('nmLeave', () => quit(), 'back');
@@ -725,12 +698,19 @@ export function createMulti(ctx) {
   });
   addEventListener('pageshow', (e) => { if (e.persisted && parked && client && !leaving) { parked = false; retry = 0; lost('parked'); } });
 
+  function zoneNow() {
+    const m = client && client.match;
+    if (m && m.kind === 'coop') return ZONE_OF(m.level);
+    const w = client && client.world, a = w && arena(w.level.id);
+    return a ? a.zone : 0;
+  }
+
   return {
     open, frame, menu, quit,
     get active() { return !!client; },
     get world() { return client && client.world; },
     get coop() { return isCoop(); },
-    get zone() { const m = client && client.match; if (m && m.kind === 'coop') return ZONE_OF(m.level); const w = client && client.world, a = w && arena(w.level.id); return a ? a.zone : 0; },
+    get zone() { return zoneNow(); },
     get number() { const m = client && client.match; if (m && m.kind === 'coop') return m.level + 1; const w = client && client.world; return w ? 100 + ARENAS.findIndex((a) => a.id === w.level.id) : 100; },
     get client() { return client; },
     get stage() { return stage; },

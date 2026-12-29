@@ -1,5 +1,5 @@
 import { CELL, COLS, W, H, ZONES, BLAST_R, MUZZLE } from './config.js';
-import { TankSprite, LIFT, TURRET_LIFT, layer, INK, TAU } from './sprites.js';
+import { TankSprite, LIFT, TURRET_LIFT, HULL_Z, TURRET_Z, layer, INK, TAU } from './sprites.js';
 import { t as tr, FONT } from './i18n.js';
 import { bandOf, hintImage, EDGE, BH, WALL_Z, CRATE_Z, BZ, MX, MT, MB, lampSpots, bollardSpots, packWalls, crateImage, crateShadow, bakeGround, caustics, seaGradient, boatImage, buoyImage, shipImage, koiImage, sparkleImage, mineImage, bulletImage, fxTextures } from './bake.js';
 import { Effects, teamColor, hexNum } from './effects.js';
@@ -115,15 +115,16 @@ export class Stage extends P.Scene {
     this.tex(g + 'buoy', buoyImage(z, px));
     this.tex(g + 'ship', shipImage(z, Math.min(px, 2), this.number));
     const [, , , , bS, , bL1, bL2, bR1, bR2] = bollardSpots();
+    const boat = (x, y, a, key, scale, depth, more = {}) => this.boats.push({ x, y, a, seed: Math.random() * 6, ...more, img: add(this.add.image(x, y, g + key).setScale(scale).setRotation(a).setDepth(depth)) });
     const moored = [[-EDGE - 26, H / 4 + 34, Math.PI / 2, 0, bL1], [W + EDGE + 26, H * 3 / 4 - 34, -Math.PI / 2, 1, bR2], [W / 2 + 62, H + EDGE + 24, 0, 2, bS], [-EDGE - 28, H * 3 / 4 - 30, -Math.PI / 2, 1, bL2], [W + EDGE + 28, H / 4 + 30, Math.PI / 2, 2, bR1]];
-    for (const [x, y, a, k, tie] of moored) this.boats.push({ x, y, a, tie: [tie[0], tie[1] + 1], img: add(this.add.image(x, y, `${g}boat${k}`).setScale(1 / px).setRotation(a).setDepth(-2980)), seed: Math.random() * 6 });
+    for (const [x, y, a, k, tie] of moored) boat(x, y, a, `boat${k}`, 1 / px, -2980, { tie: [tie[0], tie[1] + 1] });
     const drift = [[-150, 70, 0.4, 0], [W + 140, H - 70, -2.7, 1], [W * 0.2, H + 110, 3.05, 2], [W * 0.8, -EDGE - BH - 80, 0.12, 0]];
-    for (const [x, y, a, k] of drift) this.boats.push({ x, y, a, img: add(this.add.image(x, y, `${g}boat${k}`).setScale(1 / px).setRotation(a).setDepth(-2980)), seed: Math.random() * 6 });
+    for (const [x, y, a, k] of drift) boat(x, y, a, `boat${k}`, 1 / px, -2980);
     const sk = 1 / Math.min(px, 2);
-    this.boats.push({ x: -EDGE - 200, y: H * 0.52, a: Math.PI / 2, ship: true, img: add(this.add.image(-EDGE - 200, H * 0.52, g + 'ship').setScale(sk).setRotation(Math.PI / 2).setDepth(-2982)), seed: 1 });
-    this.boats.push({ x: W + EDGE + 205, y: H * 0.45, a: -Math.PI / 2, ship: true, img: add(this.add.image(W + EDGE + 205, H * 0.45, g + 'ship').setScale(sk).setRotation(-Math.PI / 2).setDepth(-2982)), seed: 4 });
+    boat(-EDGE - 200, H * 0.52, Math.PI / 2, 'ship', sk, -2982, { ship: true, seed: 1 });
+    boat(W + EDGE + 205, H * 0.45, -Math.PI / 2, 'ship', sk, -2982, { ship: true, seed: 4 });
     const buoys = [[-55, 40], [-60, H - 60], [W + 55, 70], [W + 58, H * 0.55], [W * 0.5, -EDGE - BH - 40], [W * 0.4, H + 55], [W * 0.62, H + 60], [-70, H * 0.45]];
-    for (const [x, y] of buoys) this.boats.push({ x, y, a: 0, buoy: true, img: add(this.add.image(x, y, g + 'buoy').setScale(1 / px).setDepth(-2981)), seed: Math.random() * 6 });
+    for (const [x, y] of buoys) boat(x, y, 0, 'buoy', 1 / px, -2981, { buoy: true });
   }
 
   makeDrift(z) {
@@ -158,12 +159,11 @@ export class Stage extends P.Scene {
         const [tx, ty] = b.tie, ends = [-1, 1].map((s) => [x + Math.cos(a) * 24 * s, y + Math.sin(a) * 24 * s]);
         ends.sort((p, q) => Math.hypot(p[0] - tx, p[1] - ty) - Math.hypot(q[0] - tx, q[1] - ty));
         const [ex, ey] = ends[0], mx = (ex + tx) / 2, my = (ey + ty) / 2 + 6 + bob;
-        rg.lineStyle(2.6, hexNum(INK), 0.5); rg.beginPath(); rg.moveTo(tx, ty);
-        for (let i = 1; i <= 10; i++) { const t = i / 10, u = 1 - t; rg.lineTo(u * u * tx + 2 * u * t * mx + t * t * ex, u * u * ty + 2 * u * t * my + t * t * ey); }
-        rg.strokePath();
-        rg.lineStyle(1.4, hexNum(this.zone.rope), 1); rg.beginPath(); rg.moveTo(tx, ty);
-        for (let i = 1; i <= 10; i++) { const t = i / 10, u = 1 - t; rg.lineTo(u * u * tx + 2 * u * t * mx + t * t * ex, u * u * ty + 2 * u * t * my + t * t * ey); }
-        rg.strokePath();
+        for (const [w, col, a] of [[2.6, INK, 0.5], [1.4, this.zone.rope, 1]]) {
+          rg.lineStyle(w, hexNum(col), a); rg.beginPath(); rg.moveTo(tx, ty);
+          for (let i = 1; i <= 10; i++) { const t = i / 10, u = 1 - t; rg.lineTo(u * u * tx + 2 * u * t * mx + t * t * ex, u * u * ty + 2 * u * t * my + t * t * ey); }
+          rg.strokePath();
+        }
       }
     }
     if (!dt) return;
@@ -299,9 +299,9 @@ export class Stage extends P.Scene {
   tankView(t) {
     const { tag, size } = this.sprite(t.skin || t.kind);
     const img = (k) => this.add.image(0, 0, `${tag}-${k}`).setDisplaySize(size, size);
-    const masks = [0, 1.25, 2.5, 3.75].map((z) => img('hullMask').setY(-z));
+    const masks = HULL_Z.map((z) => img('hullMask').setY(-z));
     const hull = img('hull0').setY(-LIFT);
-    const tMasks = [0, 1.5].map((z) => img('turretMask').setY(-z));
+    const tMasks = TURRET_Z.map((z) => img('turretMask').setY(-z));
     const turret = img('turret').setY(-TURRET_LIFT);
     const top = this.add.container(0, -LIFT, [...tMasks, turret]);
     const box = this.add.container(t.x, t.y, [...masks, hull, top]);
@@ -446,7 +446,7 @@ export class Stage extends P.Scene {
       if (dt) {
         (b.trail || (b.trail = [])).push([b.x, y]);
         if (b.trail.length > tail) b.trail.shift();
-        if (rate > 0) this.fx.trail(b, b.team, dt);
+        if (rate > 0) this.fx.trail(b);
       }
       const tr = b.trail || [];
       for (let i = 1; i < tr.length; i++) {

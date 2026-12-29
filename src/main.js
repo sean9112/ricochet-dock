@@ -53,10 +53,11 @@ function region(cw, ch) {
   const top = Math.max(i.t + 40, ...bars.map((r) => r.bottom)) + 6, side = 8;
   return { x: side + i.l, y: top, w: cw - side * 2 - i.l - i.r, h: ch - top - 10 - i.b };
 }
+const fitDpr = (cw, ch) => Math.min(2, window.devicePixelRatio || 1, Math.sqrt(9e6 / (cw * ch)));
 function resize() {
   if (!game) return;
   const { cw, ch } = size();
-  dpr = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(9e6 / (cw * ch)));
+  dpr = fitDpr(cw, ch);
   const w = Math.round(cw * dpr), h = Math.round(ch * dpr);
   if (game.scale.width !== w || game.scale.height !== h) game.scale.resize(w, h);
   game.scale.setZoom(1 / dpr);
@@ -71,10 +72,8 @@ function layout(keep) {
     view.setWorld(multi.world, { ...opt, zone: multi.zone, number: multi.number, region: region(cw, ch), labels: true, hints: multi.coop ? hintMode() : null });
     return;
   }
-  const w = mode === 'title' || mode === 'lobby' || !world ? demo && demo.world : world;
-  if (!w) return;
   if (mode === 'title' || mode === 'lobby' || !world) {
-    view.setWorld(w, { ...opt, zone: demo.zone, number: demo.n + 1, region: { x: 0, y: 0, w: cw, h: ch } });
+    if (demo) view.setWorld(demo.world, { ...opt, zone: demo.zone, number: demo.n + 1, region: { x: 0, y: 0, w: cw, h: ch } });
     return;
   }
   view.setWorld(world, { ...opt, zone: ZONE_OF(run.level), number: run.level + 1, region: region(cw, ch), hints: hintMode() });
@@ -83,10 +82,7 @@ function layout(keep) {
 function setMode(m) {
   mode = m;
   body.dataset.mode = m;
-  $('levels').hidden = true;
-  $('adventure').hidden = true;
-  $('codex').hidden = true;
-  $('settings').hidden = true;
+  for (const id of ['levels', 'adventure', 'codex', 'settings']) $(id).hidden = true;
   $('pause').hidden = m !== 'pause';
   $('result').hidden = m !== 'result';
   input.active = m === 'play' || m === 'net';
@@ -141,15 +137,8 @@ function beginLevel(retry = false) {
   setMode('play');
   layout();
   hud(true);
-  const counts = tally(world.enemies), kinds = Object.keys(counts).sort(byOrder);
-  meet(kinds);
-  const el = $('card');
-  el.className = '';
-  el.innerHTML = `<p class="no">${t('levelN', { n: n + 1 })}</p><h2>${levelName(n)}</h2><div class="chips"></div>`
-    + (retry ? `<p class="count">${t('livesLeft', { n: run.lives })}</p>` : '');
-  for (const k of kinds) el.querySelector('.chips').append(chip(k, counts[k], 36));
-  el.hidden = false;
-  el.classList.add('skip');
+  meet(levelCard(n, world.enemies, retry ? `<p class="count">${t('livesLeft', { n: run.lives })}</p>` : ''));
+  $('card').classList.add('skip');
   audio.play('start');
   audio.song(SONG[ZONE_OF(n)]);
   audio.intensity(1);
@@ -168,6 +157,17 @@ function showCard(html, cls = '') {
   el.className = cls;
   el.innerHTML = html;
   el.hidden = false;
+}
+function levelCard(n, tanks, tail = '') {
+  const counts = tally(tanks), kinds = Object.keys(counts).sort(byOrder);
+  showCard(`<p class="no">${t('levelN', { n: n + 1 })}</p><h2>${levelName(n)}</h2><div class="chips"></div>${tail}`);
+  $('card').querySelector('.chips').append(...kinds.map((k) => chip(k, counts[k], 36)));
+  return kinds;
+}
+function clearCard(n, time, more = '', tail = '') {
+  showCard(`<p class="no">${t('levelN', { n: n + 1 })}</p><h2>${t('clear')}</h2><div class="chips"><span>⏱ ${t('secs', { s: time.toFixed(1) })}</span>${more}</div>${tail}`, 'big');
+  audio.stopSong(0.5);
+  audio.jingle('clear');
 }
 
 function goCount() {
@@ -203,9 +203,7 @@ function levelClear() {
   store();
   unlock(n + 1);
   const acc = run.shots ? Math.round((run.hits / run.shots) * 100) : 0;
-  showCard(`<p class="no">${t('levelN', { n: n + 1 })}</p><h2>${t('clear')}</h2><div class="chips"><span>⏱ ${t('secs', { s: time.toFixed(1) })}</span><span>${t('accuracy', { n: acc })}</span></div>${bonus ? `<p class="new">${t('spare')}</p>` : ''}`, 'big');
-  audio.stopSong(0.5);
-  audio.jingle('clear');
+  clearCard(n, time, `<span>${t('accuracy', { n: acc })}</span>`, bonus ? `<p class="new">${t('spare')}</p>` : '');
   if (bonus) audio.play('bonus');
 }
 
@@ -253,12 +251,13 @@ function chip(kind, n, size) {
   return s;
 }
 
+const PANELS = ['levels', 'codex', 'settings', 'mpName', 'adventure'];
 const tally = (tanks) => { const n = {}; for (const t of tanks) n[t.kind] = (n[t.kind] || 0) + 1; return n; };
 const byOrder = (a, b) => ORDER.indexOf(a) - ORDER.indexOf(b);
 let hudKey = '';
 function hud(force) {
   if (!run || !world) return;
-  const left = tally(world.enemies), sum = world.enemies.length;
+  const left = tally(world.enemies);
   const key = [run.level, run.lives, JSON.stringify(left), innerWidth, body.className].join();
   if (key === hudKey && !force) return;
   hudKey = key;
@@ -267,11 +266,14 @@ function hud(force) {
   const lives = $('lives');
   lives.replaceChildren(chip('player', run.lives, body.classList.contains('side') ? 26 : 30));
   lives.setAttribute('aria-label', t('livesAria', { n: run.lives }));
-  const total = chip('foe', sum, body.classList.contains('side') ? 26 : 30);
+  foesBar(world.enemies, left);
+}
+function foesBar(tanks, left = tally(tanks)) {
+  const total = chip('foe', tanks.length, body.classList.contains('side') ? 26 : 30);
   total.className = 'sum';
-  total.setAttribute('aria-label', t('foesSum', { n: sum }));
+  total.setAttribute('aria-label', t('foesSum', { n: tanks.length }));
   $('foes').replaceChildren(...Object.keys(left).sort(byOrder).map((k) => chip(k, left[k], 30)), total);
-  $('foes').hidden = !sum;
+  $('foes').hidden = !tanks.length;
 }
 
 function burners(w) {
@@ -329,6 +331,20 @@ function aimPoint(p) {
   return input.mouse.seen ? view.toWorld(input.mouse.x, input.mouse.y) : null;
 }
 
+function shots(q, p, live, drop) {
+  for (let k = input.takeMines(); k > 0; k--) if (live && !drop()) audio.play('empty');
+  const now = performance.now() / 1000;
+  for (const s of input.takeShots()) q.push({ s, until: now + 0.35 });
+  if (q.length > 3) q.splice(0, q.length - 3);
+  while (q.length && (!live || now > q[0].until)) q.shift();
+  if (!q.length || !p || p.cool > 0) return null;
+  const { s } = q.shift();
+  if (s.dir) return Math.atan2(s.dir[1], s.dir[0]);
+  if (s.pad) return p.turret;
+  const a = view.toWorld(s.sx, s.sy);
+  return Math.atan2(a.y - p.y, a.x - p.x);
+}
+
 function tick(dt) {
   const p = world.player;
   const [x, y] = input.axis();
@@ -338,19 +354,8 @@ function tick(dt) {
   const aim = aimPoint(p);
   if (aim && p.alive && phase !== 'intro') p.turret = Math.atan2(aim.y - p.y, aim.x - p.x);
   lastAim = aim;
-  const nowS = performance.now() / 1000;
-  for (let k = input.takeMines(); k > 0; k--) if (live && !world.dropMine(p)) audio.play('empty');
-  for (const s of input.takeShots()) queued.push({ s, until: nowS + 0.35 });
-  if (queued.length > 3) queued.splice(0, queued.length - 3);
-  while (queued.length && (!live || nowS > queued[0].until)) queued.shift();
-  if (queued.length && p.cool <= 0) {
-    const { s } = queued.shift();
-    let ang = p.turret;
-    if (s.dir) { const [ax, ay] = s.dir; ang = Math.atan2(ay, ax); }
-    else if (!s.pad) { const a = view.toWorld(s.sx, s.sy); ang = Math.atan2(a.y - p.y, a.x - p.x); }
-    p.turret = ang;
-    world.fire(p, ang);
-  }
+  const ang = shots(queued, p, live, () => world.dropMine(p));
+  if (ang !== null) { p.turret = ang; world.fire(p, ang); }
   if (phase === 'intro') {
     timer -= dt;
     if (timer <= 0) fight();
@@ -385,6 +390,12 @@ function demoTick(dt) {
 }
 
 let acc = 0;
+function steps(dt, fn, go) {
+  acc += dt;
+  let n = 0;
+  while (acc >= STEP && go() && n++ < 12) { fn(STEP); acc -= STEP; }
+  if (n >= 12) acc = 0;
+}
 function frame(real) {
   input.update();
   if (multi.active) multi.frame(real);
@@ -393,17 +404,9 @@ function frame(real) {
   if (mode === 'play') {
     if (slowFor > 0) { slowFor -= real; dt *= slow; }
     if (freeze > 0) { freeze -= real; dt = 0; }
-    acc += dt;
-    let n = 0;
-    while (acc >= STEP && mode === 'play' && n++ < 12) { tick(STEP); acc -= STEP; }
-    if (n >= 12) acc = 0;
+    steps(dt, tick, () => mode === 'play');
     hud();
-  } else if ((mode === 'title' || mode === 'lobby') && demo) {
-    acc += real;
-    let n = 0;
-    while (acc >= STEP && n++ < 12) { demoTick(STEP); acc -= STEP; }
-    if (n >= 12) acc = 0;
-  }
+  } else if ((mode === 'title' || mode === 'lobby') && demo) steps(real, demoTick, () => true);
   if (view.world) {
     let aim = null;
     if (mode === 'play' && world && world.player.alive && phase !== 'clear') {
@@ -426,7 +429,7 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.code === 'KeyP' || e.code === 'Escape') {
     if (e.code === 'KeyP' && e.target && e.target.tagName === 'INPUT') return;
-    const open = ['levels', 'codex', 'settings', 'mpName', 'adventure'].find((id) => !$(id).hidden);
+    const open = PANELS.find((id) => !$(id).hidden);
     if (open) { $(open).hidden = true; audio.play('back'); document.activeElement?.blur(); }
     else if (mode === 'net') multi.menu();
     else pause();
@@ -448,8 +451,6 @@ const fullEl = () => document.fullscreenElement || document.webkitFullscreenElem
 const canFull = !iOS && !!(root.requestFullscreen || root.webkitRequestFullscreen);
 let fullBusy = false;
 function syncFull() {
-  const on = !!fullEl() || standalone();
-  body.classList.toggle('full', on);
   const b = $('btnFull');
   b.hidden = !canFull || standalone();
   b.setAttribute('aria-pressed', String(!!fullEl()));
@@ -494,9 +495,8 @@ new ResizeObserver(() => resize()).observe(host);
 
 function toggleMute() {
   save.muted = !save.muted;
-  audio.muted = save.muted;
   store();
-  $('btnSound').classList.toggle('muted', save.muted);
+  syncToggles();
 }
 const CTRL = { tap: 'ctrlTap', tri: 'ctrlTri', twin: 'ctrlTwin' };
 function syncToggles() {
@@ -511,6 +511,8 @@ function syncToggles() {
   $('ctrlTip').innerHTML = t('ctrlTip', { mode: `<b>${t(CTRL[save.ctrl])}</b>` });
   audio.sfx = save.sfx;
   audio.music = save.music;
+  audio.muted = save.muted;
+  $('btnSound').classList.toggle('muted', save.muted);
 }
 function restart() {
   if (!run) return;
@@ -553,7 +555,7 @@ on('ctrlTip', () => { $('settings').hidden = false; });
 on('btnStart', () => { const r = save.run; if (r) startRun(r.level, r.lives); else startRun(0); });
 on('btnLevels', () => {
   const max = unlocked(), cur = save.run ? save.run.level : -1;
-  $('levelGrid').innerHTML = ZONE_RANGE.map(([a, b], k) => { return `<h3>${zoneName(k)}　${a + 1}–${b}</h3><div class="grid z${k}">${LEVELS.slice(a, b).map((l, j) => {
+  $('levelGrid').innerHTML = ZONE_RANGE.map(([a, b], k) => { return `<h3>${zoneName(k)}　${a + 1}–${b}</h3><div class="grid">${LEVELS.slice(a, b).map((l, j) => {
     const i = a + j, seen = i <= max, open = seen && (CHECK(i) === i || location.hash === '#all'), best = save.best[i];
     return `<button type="button" data-n="${i}" class="${[i === cur ? 'now' : '', CHECK(i) === i ? 'cp' : '', seen && !open ? 'past' : ''].join(' ').trim()}" ${open ? '' : 'disabled'}><b>${i + 1}</b>${seen ? levelName(i) : t('locked')}<small>${best ? t('best', { s: best }) : seen ? t('notCleared') : '　'}</small></button>`;
   }).join('')}</div>`; }).join('');
@@ -587,18 +589,16 @@ on('btnCodex', () => {
   $('codex').hidden = false;
 });
 for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => { audio.play('back'); b.closest('.panel').hidden = true; document.activeElement?.blur(); });
-for (const p of [$('levels'), $('codex'), $('settings'), $('mpName'), $('adventure')]) p.addEventListener('click', (e) => { if (e.target === p) p.hidden = true; });
+for (const p of PANELS.map($)) p.addEventListener('click', (e) => { if (e.target === p) p.hidden = true; });
 
 const multi = createMulti({
   $, audio, save, W, SONG,
   get view() { return view; }, get input() { return input; }, get mode() { return mode; },
-  setMode, layout, showCard, hideCard, goTitle, goLobby, aimPoint, on, chip, tally, byOrder, setLayers, unlock, meet,
+  setMode, layout, showCard, hideCard, goTitle, goLobby, aimPoint, on, shots, levelCard, clearCard, foesBar, setLayers, unlock, meet,
   reach: () => unlocked(),
   tankURL: (k) => (tankURLs[k] ||= portrait(k, 30).toDataURL()),
 });
 
-audio.muted = save.muted;
-$('btnSound').classList.toggle('muted', save.muted);
 syncToggles();
 syncFull();
 
@@ -671,7 +671,7 @@ const fontWait = document.fonts
   : Promise.resolve();
 function makeGame(ready) {
   const { cw, ch } = size();
-  dpr = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(9e6 / (cw * ch)));
+  dpr = fitDpr(cw, ch);
   game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: host,

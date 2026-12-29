@@ -7,19 +7,19 @@ const REACH = 52;
 export function createInput(canvas, stickEl) {
   const held = new Set();
   const mouse = { x: 0, y: 0, seen: false };
-  const stick = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
-  const rs = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
-  const zoneL = document.getElementById('zoneL'), zoneR = document.getElementById('zoneR'), stickR = document.getElementById('stickR');
+  const zoneL = document.getElementById('zoneL');
+  const stick = { id: null, ox: 0, oy: 0, x: 0, y: 0, el: stickEl, zone: zoneL };
+  const rs = { id: null, ox: 0, oy: 0, x: 0, y: 0, el: document.getElementById('stickR'), zone: document.getElementById('zoneR') };
   const inZone = (el, x, y) => { const r = el.getBoundingClientRect(); return r.width > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
   const aims = new Map();
   const shots = [];
   let mines = 0;
-  const knob = stickEl.firstElementChild;
   let touchMode = matchMedia('(pointer: coarse)').matches;
+  const setTouch = (on) => { if (touchMode === on) return; touchMode = on; listeners.touch.forEach((f) => f(on)); };
   let pad = { x: 0, y: 0, ax: 0, ay: 0, fire: false, mine: false, pause: false, active: false };
   const listeners = { pause: [], touch: [] };
 
-  const clear = () => { held.clear(); releaseStick(); releaseR(); aims.clear(); };
+  const clear = () => { held.clear(); drop(stick); drop(rs); aims.clear(); };
 
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) { if (e.metaKey) held.clear(); return; }
@@ -34,7 +34,7 @@ export function createInput(canvas, stickEl) {
   addEventListener('pointermove', (e) => {
     if (e.pointerType !== 'mouse') return;
     mouse.x = e.clientX; mouse.y = e.clientY; mouse.seen = true;
-    if (touchMode) { touchMode = false; listeners.touch.forEach((f) => f(false)); }
+    setTouch(false);
   });
 
   canvas.addEventListener('pointerdown', (e) => {
@@ -45,19 +45,10 @@ export function createInput(canvas, stickEl) {
       return;
     }
     e.preventDefault();
-    if (!touchMode) { touchMode = true; listeners.touch.forEach((f) => f(true)); }
+    setTouch(true);
     if (!api.active) return;
     const x = e.clientX, y = e.clientY;
-    const startL = () => {
-      Object.assign(stick, { id: e.pointerId, ox: x, oy: y, x: 0, y: 0 });
-      stickEl.style.left = `${x}px`; stickEl.style.top = `${y}px`;
-      stickEl.classList.add('on'); zoneL.classList.add('busy');
-    };
-    const startR = () => {
-      Object.assign(rs, { id: e.pointerId, ox: x, oy: y, x: 0, y: 0 });
-      stickR.style.left = `${x}px`; stickR.style.top = `${y}px`;
-      stickR.classList.add('on'); zoneR.classList.add('busy');
-    };
+    const startL = () => grab(stick, e.pointerId, x, y), startR = () => grab(rs, e.pointerId, x, y);
     const free = (s) => s.id === null || !held_(s.id);
     if (api.ctrl === 'twin') {
       if (x < innerWidth / 2) { if (free(stick)) startL(); }
@@ -76,16 +67,16 @@ export function createInput(canvas, stickEl) {
 
   canvas.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'mouse') return;
-    if (e.pointerId === stick.id) moveStick(e.clientX, e.clientY);
-    else if (e.pointerId === rs.id) moveR(e.clientX, e.clientY);
+    if (e.pointerId === stick.id) moveL(e.clientX, e.clientY);
+    else if (e.pointerId === rs.id) drag(rs, e.clientX, e.clientY);
     else if (aims.has(e.pointerId)) { const a = aims.get(e.pointerId); a.x = e.clientX; a.y = e.clientY; }
   });
 
   const lift = (e) => {
-    if (e.pointerId === stick.id) releaseStick();
+    if (e.pointerId === stick.id) drop(stick);
     else if (e.pointerId === rs.id) {
       if (api.ctrl === 'twin' && e.type === 'pointerup' && api.active) shots.push(Math.hypot(rs.x, rs.y) > 0.3 ? { dir: [rs.x, rs.y] } : { pad: true });
-      releaseR();
+      drop(rs);
     }
     else if (aims.has(e.pointerId)) {
       const a = aims.get(e.pointerId);
@@ -101,36 +92,33 @@ export function createInput(canvas, stickEl) {
   document.addEventListener('gesturestart', stop, { passive: false });
   document.addEventListener('gesturechange', stop, { passive: false });
   addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'touch' && !touchMode) { touchMode = true; listeners.touch.forEach((f) => f(true)); }
+    if (e.pointerType === 'touch') setTouch(true);
   }, true);
   canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  function moveStick(x, y) {
-    let dx = (x - stick.ox) / REACH, dy = (y - stick.oy) / REACH;
+  function grab(s, id, x, y) {
+    Object.assign(s, { id, ox: x, oy: y, x: 0, y: 0 });
+    s.el.style.left = `${x}px`; s.el.style.top = `${y}px`;
+    s.el.classList.add('on'); s.zone.classList.add('busy');
+  }
+  function drag(s, x, y) {
+    let dx = (x - s.ox) / REACH, dy = (y - s.oy) / REACH;
     const m = Math.hypot(dx, dy);
     if (m > 1) { dx /= m; dy /= m; }
-    knob.style.transform = `translate(${dx * REACH}px, ${dy * REACH}px)`;
-    const k = m < 0.18 ? 0 : 1;
-    stick.x = dx * k; stick.y = dy * k;
-    if (k && Math.hypot(stick.x, stick.y) < 0.55) { const q = 0.55 / Math.hypot(stick.x, stick.y); stick.x *= q; stick.y *= q; }
+    s.el.firstElementChild.style.transform = `translate(${dx * REACH}px, ${dy * REACH}px)`;
+    s.x = dx; s.y = dy;
+    return m;
   }
-  function releaseStick() {
-    stick.id = null; stick.x = stick.y = 0;
-    knob.style.transform = '';
-    stickEl.classList.remove('on'); zoneL.classList.remove('busy');
+  function moveL(x, y) {
+    if (drag(stick, x, y) < 0.18) { stick.x = stick.y = 0; return; }
+    const h = Math.hypot(stick.x, stick.y);
+    if (h < 0.55) { stick.x *= 0.55 / h; stick.y *= 0.55 / h; }
   }
-  function moveR(x, y) {
-    let dx = (x - rs.ox) / REACH, dy = (y - rs.oy) / REACH;
-    const m = Math.hypot(dx, dy);
-    if (m > 1) { dx /= m; dy /= m; }
-    stickR.firstElementChild.style.transform = `translate(${dx * REACH}px, ${dy * REACH}px)`;
-    rs.x = dx; rs.y = dy;
-  }
-  function releaseR() {
-    rs.id = null; rs.x = rs.y = 0;
-    stickR.firstElementChild.style.transform = '';
-    stickR.classList.remove('on'); zoneR.classList.remove('busy');
+  function drop(s) {
+    s.id = null; s.x = s.y = 0;
+    s.el.firstElementChild.style.transform = '';
+    s.el.classList.remove('on'); s.zone.classList.remove('busy');
   }
 
   function pollPad() {

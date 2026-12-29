@@ -1,4 +1,5 @@
-import { impulse } from './util.js';
+import { impulse, noiseBuffer, reverb } from './util.js';
+import { ORDER } from './config.js';
 const SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const midi = (n) => { const m = /^([A-G])(#|b)?(\d)$/.exec(n); return SEMI[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + (Number(m[3]) + 1) * 12; };
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);
@@ -63,11 +64,8 @@ export function createMusic(ctx, bus) {
   const level = ctx.createGain();
   level.gain.value = 0;
   level.connect(bus);
-  const verb = ctx.createConvolver();
-  verb.buffer = impulse(ctx, 2.4, 3.2);
-  const wet = ctx.createGain(); wet.gain.value = 0.34; verb.connect(wet); wet.connect(level);
-  const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), nd = noise.getChannelData(0);
-  for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+  const verb = reverb(ctx, impulse(ctx, 2.4, 3.2), 0.34, level);
+  const noise = noiseBuffer(ctx);
 
   const home = { dry: level, verb };
   let amp = 1, target = home, jingle = null;
@@ -260,7 +258,7 @@ export function createMusic(ctx, bus) {
   };
 
   let song = null, step = 0, next = 0, timer = 0, heat = 1, paused = false, parts = new Map(), queued = null, lead = [], crowd = 0;
-  const RANK = ['1', '2', '3', '4', '5', '6', '7', '9', '8'], VOICES = 3;
+  const RANK = ORDER, VOICES = 3;
   const TIER = Object.fromEntries(RANK.map((k, i) => [k, 0.5 + i * 0.16]));
   const pick = () => {
     lead = [...parts].filter(([kd]) => RANK.includes(kd)).sort((x, y) => RANK.indexOf(y[0]) - RANK.indexOf(x[0])).slice(0, VOICES);
@@ -472,9 +470,8 @@ export function createMusic(ctx, bus) {
     },
     fanfare(name) {
       hush(0.05);
-      const g = ctx.createGain(), v = ctx.createConvolver(), w = ctx.createGain();
-      v.buffer = verb.buffer; w.gain.value = 0.38;
-      v.connect(w); w.connect(g); g.connect(bus);
+      const g = ctx.createGain(), v = reverb(ctx, verb.buffer, 0.38, g);
+      g.connect(bus);
       jingle = g; jingleTarget = { dry: g, verb: v };
       cue = rec;
       try { FANFARES[name](ctx.currentTime + 0.06); } finally { cue = inst; }

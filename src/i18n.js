@@ -50,6 +50,6 @@ export function localize(root = document) {
   document.documentElement.lang = LANG;
   document.documentElement.style.setProperty('--font', FONT);
   for (const el of root.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
-  for (const el of root.querySelectorAll('[data-t-label]')) { el.setAttribute('aria-label', t(el.dataset.tLabel)); if (el.hasAttribute('title')) el.title = t(el.dataset.tLabel); }
+  for (const el of root.querySelectorAll('[data-t-label]')) { el.setAttribute('aria-label', t(el.dataset.tLabel)); }
   for (const el of root.querySelectorAll('[data-t-hint]')) el.placeholder = t(el.dataset.tHint);
 }
