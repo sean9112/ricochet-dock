@@ -135,6 +135,7 @@ body.coop[data-mode=net] #foes { display: flex; }
 .stick.on { opacity: 1; }
 .stick::before { content: ""; position: absolute; left: -58px; top: -58px; width: 116px; height: 116px; border-radius: 50%; background: rgba(42, 48, 98, .18); border: 3px solid rgba(42, 48, 98, .55); }
 .stick i { position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; border-radius: 50%; background: #fff; border: var(--edge); box-shadow: 0 3px 0 var(--ink); }
+[data-ctrl=tri] #stickR { display: none; }
 .zone { position: fixed; z-index: 1; bottom: var(--safe-b); width: var(--zone); height: var(--zone); pointer-events: none; display: none; }
 #zoneL { left: calc(var(--safe-l) * .5); }
 #zoneR { right: calc(84px + var(--safe-r)); }

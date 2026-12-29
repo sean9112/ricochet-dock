@@ -326,7 +326,7 @@ function aimPoint(p) {
   const pad = input.pad, st = input.aimStick;
   if (pad.active && Math.hypot(pad.ax, pad.ay) > 0.3) return ahead(p, Math.atan2(pad.ay, pad.ax));
   if (st) return ahead(p, Math.atan2(st.y, st.x));
-  if (input.touch && input.ctrl !== 'tap') return ahead(p, p.turret);
+  if (input.touch && input.ctrl !== 'tap') return ahead(p, p.turret + input.takeTurn());
   if (input.touch) return input.aimTouch ? view.toWorld(input.aimTouch.x, input.aimTouch.y) : null;
   return input.mouse.seen ? view.toWorld(input.mouse.x, input.mouse.y) : null;
 }

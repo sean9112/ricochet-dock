@@ -2,7 +2,7 @@ const MOVE = {
   KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1],
   KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
 };
-const REACH = 52;
+const REACH = 52, TURN = 0.0085;
 
 export function createInput(canvas, stickEl) {
   const held = new Set();
@@ -13,13 +13,13 @@ export function createInput(canvas, stickEl) {
   const inZone = (el, x, y) => { const r = el.getBoundingClientRect(); return r.width > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
   const aims = new Map();
   const shots = [];
-  let mines = 0;
+  let mines = 0, turn = 0;
   let touchMode = matchMedia('(pointer: coarse)').matches;
   const setTouch = (on) => { if (touchMode === on) return; touchMode = on; listeners.touch.forEach((f) => f(on)); };
   let pad = { x: 0, y: 0, ax: 0, ay: 0, fire: false, mine: false, pause: false, active: false };
   const listeners = { pause: [], touch: [] };
 
-  const clear = () => { held.clear(); drop(stick); drop(rs); aims.clear(); };
+  const clear = () => { held.clear(); drop(stick); drop(rs); aims.clear(); turn = 0; };
 
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) { if (e.metaKey) held.clear(); return; }
@@ -68,7 +68,7 @@ export function createInput(canvas, stickEl) {
   canvas.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'mouse') return;
     if (e.pointerId === stick.id) moveL(e.clientX, e.clientY);
-    else if (e.pointerId === rs.id) drag(rs, e.clientX, e.clientY);
+    else if (e.pointerId === rs.id) { if (api.ctrl === 'tri') twist(e.clientX, e.timeStamp); else drag(rs, e.clientX, e.clientY); }
     else if (aims.has(e.pointerId)) { const a = aims.get(e.pointerId); a.x = e.clientX; a.y = e.clientY; }
   });
 
@@ -98,7 +98,7 @@ export function createInput(canvas, stickEl) {
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
   function grab(s, id, x, y) {
-    Object.assign(s, { id, ox: x, oy: y, x: 0, y: 0 });
+    Object.assign(s, { id, ox: x, oy: y, x: 0, y: 0, lx: x, lt: 0 });
     s.el.style.left = `${x}px`; s.el.style.top = `${y}px`;
     s.el.classList.add('on'); s.zone.classList.add('busy');
   }
@@ -109,6 +109,11 @@ export function createInput(canvas, stickEl) {
     s.el.firstElementChild.style.transform = `translate(${dx * REACH}px, ${dy * REACH}px)`;
     s.x = dx; s.y = dy;
     return m;
+  }
+  function twist(x, at) {
+    const d = x - rs.lx, dt = rs.lt ? Math.max(at - rs.lt, 4) : 16;
+    turn += d * TURN * Math.min(1 + Math.abs(d) / dt * 0.7, 2.6);
+    rs.lx = x; rs.lt = at;
   }
   function moveL(x, y) {
     if (drag(stick, x, y) < 0.18) { stick.x = stick.y = 0; return; }
@@ -157,6 +162,7 @@ export function createInput(canvas, stickEl) {
     },
     takeShots() { return shots.splice(0); },
     takeMines() { const n = mines; mines = 0; return n; },
+    takeTurn() { const n = turn; turn = 0; return n; },
     mine() { if (api.active) mines++; },
     clear,
   };

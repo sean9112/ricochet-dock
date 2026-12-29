@@ -612,7 +612,7 @@ export function createMulti(ctx) {
     if (playing) {
       const [x, y] = input.axis();
       client.steer(x, y);
-      if (p && p.alive) { aim = ctx.aimPoint(p); if (aim) client.aim(Math.atan2(aim.y - p.y, aim.x - p.x)); }
+      if (p && p.alive) { aim = ctx.aimPoint(p); if (aim) client.aim(Math.atan2(aim.y - p.y, aim.x - p.x)); } else input.takeTurn();
       const ang = ctx.shots(queued, p, client.live, () => client.mine());
       if (ang !== null) client.fire(ang);
     } else { input.takeShots(); input.takeMines(); }
