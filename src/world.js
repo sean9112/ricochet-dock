@@ -445,11 +445,9 @@ export class World {
     if (this.mines.some((m) => !m.alive)) this.mines = this.mines.filter((m) => m.alive);
   }
 
-  bfs(x, y, avoidMines = false) {
+  bfs(x, y, block = null) {
     const g = this.grid, dist = new Int16Array(g.length).fill(-1), from = new Int16Array(g.length).fill(-1);
-    const block = new Uint8Array(g.length);
-    if (avoidMines) for (const m of this.mines) block[this.cellOf(m.x, m.y)] = 1;
-    const ok = (i) => g[i] === FLOOR && !block[i];
+    const ok = (i) => g[i] === FLOOR && !(block && block[i]);
     const start = this.cellOf(Math.max(0, Math.min(W - 1, x)), Math.max(0, Math.min(H - 1, y)));
     const q = [start];
     dist[start] = 0;

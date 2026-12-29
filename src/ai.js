@@ -1,4 +1,4 @@
-import { CELL, BLAST_R, MINE_HIT, MUZZLE, HALF } from './config.js';
+import { CELL, COLS, ROWS, BLAST_R, MINE_HIT, MUZZLE, HALF } from './config.js';
 import { wrap, turnTo } from './util.js';
 
 const TAU = Math.PI * 2, REACT = 0.22, FIRE = 0.3, M = 360, FINE = 10, AHEAD = 3;
@@ -8,7 +8,7 @@ let gapT = 0;
 export function newBrain(t, rng) {
   return {
     think: rng() * 0.2, plan: null, F: null, sweep: rng() * TAU,
-    path: [], repath: 0, dodge: null, stuck: 0, mineCool: 1.5 + rng(), idle: 0, flee: 0,
+    path: [], repath: 0, dodge: null, stuck: 0, mineCool: 1.5 + rng(), idle: 0, flee: 0, fleeTry: 0, fleeLit: false,
   };
 }
 
@@ -24,9 +24,10 @@ export function updateAI(w, t, dt) {
     if (ty.speed) watch(w, t);
   }
   b.idle = (b.plan && b.plan.ok) || !tgt ? 0 : b.idle + dt;
-  aim(w, t, tgt, dt);
+  if (!(b.plan && b.plan.ok) && boom(w, t, dt)) b.idle = 0;
+  else aim(w, t, tgt, dt);
   if (ty.mines && tgt && t !== w.player) lay(w, t, tgt, dt);
-  if (ty.speed) roam(w, t, tgt, dt);
+  if (ty.speed) { mines(w, t); roam(w, t, tgt, dt); }
 }
 
 function aim(w, t, tgt, dt) {
@@ -206,20 +207,7 @@ function clear(w, t, segs, wp, tgt) {
 
 function watch(w, t) {
   const b = t.brain;
-  if (b.dodge && b.dodge.mine) return;
-  for (const m of w.mines) {
-    const d = Math.hypot(t.x - m.x, t.y - m.y);
-    const lit = m.fuse >= 0;
-    if (d < BLAST_R + (lit ? 40 : 18) && (lit || m.team === t.team || d < 80)) {
-      if (!lit && b.flee > w.time) return;
-      const out = escape(w, t, m.x, m.y);
-      if (out && out.path.length) { flee(w, t, out, 0.3); return; }
-      const a = d > 1 ? 0 : w.rng() * TAU;
-      b.dodge = { x: d > 1 ? (t.x - m.x) / d : Math.cos(a), y: d > 1 ? (t.y - m.y) / d : Math.sin(a), left: lit ? 0.7 : 0.35, mine: true };
-      b.repath = 0;
-      return;
-    }
-  }
+  if (b.flee > w.time && w.mines.some((m) => Math.hypot(m.x - t.x, m.y - t.y) < reach(t, m))) return;
   const segs = [], hit = t.r + 14;
   for (const s of w.bullets) {
     if (!s.alive || (!w.friendlyFire && s.team === t.team && s.owner !== t)) continue;
@@ -229,12 +217,17 @@ function watch(w, t) {
       if (k || s.owner !== t || s.bounced) segs.push({ g, s });
     });
   }
-  if (!segs.length) { if (b.dodge && !b.dodge.mine) b.dodge = null; return; }
+  if (!segs.length) { b.dodge = null; return; }
   const prof = (h, g) => { const a = h - Math.atan2(g.dy, g.dx); return HALF * (Math.abs(Math.cos(a)) + Math.abs(Math.sin(a))); };
   const sp = t.type.speed, room = (pcs, h) => {
     let m = Infinity;
     for (const { g, s } of segs) m = Math.min(m, gap(g, s.speed, pcs, 0) - s.r - prof(h, g));
-    for (const mn of w.mines) if (mn.fuse >= 0) m = Math.min(m, Math.hypot(pcs[pcs.length - 1].x - mn.x, pcs[pcs.length - 1].y - mn.y) - BLAST_R);
+    const e = pcs[pcs.length - 1];
+    for (const mn of w.mines) {
+      const R = mn.fuse >= 0 ? BLAST_R : reach(t, mn);
+      if (mn.fuse < 0 && Math.hypot(t.x - mn.x, t.y - mn.y) < R) continue;
+      m = Math.min(m, Math.hypot(e.x - mn.x, e.y - mn.y) - R);
+    }
     return m;
   };
   const path = (ux, uy) => {
@@ -244,7 +237,7 @@ function watch(w, t) {
   };
   const goal = b.path[0], gx = goal ? goal.x - t.x : 0, gy = goal ? goal.y - t.y : 0, gl = Math.hypot(gx, gy) || 1;
   const now = room(goal && gl > 6 ? path(gx / gl, gy / gl) : path(0, 0), goal && gl > 6 ? Math.atan2(gy, gx) : t.hull);
-  if (now > 12) { if (b.dodge && !b.dodge.mine) b.dodge = null; return; }
+  if (now > 12) { b.dodge = null; return; }
   if (!segs.some(({ s }) => s.owner === t) && w.rng() > t.type.dodge) { b.dodge = { x: 0, y: 0, left: 0.3, idle: true }; return; }
   let bx = 0, by = 0, bs = room(path(0, 0), t.hull) - 6;
   for (let i = 0; i < 16; i++) {
@@ -253,7 +246,7 @@ function watch(w, t) {
     if (sc > bs) { bs = sc; bx = ux; by = uy; }
   }
   b.dodge = { x: bx, y: by, left: 0.25 };
-  b.repath = 0;
+  if (b.flee <= w.time) b.repath = 0;
 }
 
 function lay(w, t, tgt, dt) {
@@ -276,17 +269,83 @@ function lay(w, t, tgt, dt) {
   if (b.dodge) want += 0.25;
   if (d >= 4 && d <= 8 && !w.sees(t.x, t.y, tgt.x, tgt.y)) want += 0.15;
   if (w.rng() >= want) return;
-  const out = escape(w, t, t.x, t.y);
+  const out = escape(w, t, { x: t.x, y: t.y });
   if (!out || out.len > ty.speed * (ty.layer ? 3 : 2)) return;
   if (w.dropMine(t)) { b.mineCool = ty.layer ? 0.8 : 1.2; flee(w, t, out, 0.5); }
 }
 
-function escape(w, t, mx, my) {
-  const f = w.bfs(t.x, t.y, true), safe = BLAST_R + 24;
-  const at = f.cells.find((i) => { const c = w.center(i); return Math.hypot(c.x - mx, c.y - my) >= safe && w.mines.every((m) => Math.hypot(c.x - m.x, c.y - m.y) >= safe); });
-  if (at === undefined) return null;
+function reach(t, m) {
+  return m.fuse >= 0 || m.team === t.team ? BLAST_R + 20 : CELL * 2;
+}
+
+function hazard(t, list) {
+  const block = new Uint8Array(COLS * ROWS);
+  for (const m of list) {
+    const R = reach(t, m), c0 = Math.max(0, Math.floor((m.x - R) / CELL)), c1 = Math.min(COLS - 1, Math.floor((m.x + R) / CELL));
+    const r0 = Math.max(0, Math.floor((m.y - R) / CELL)), r1 = Math.min(ROWS - 1, Math.floor((m.y + R) / CELL));
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+      if (Math.hypot((c + 0.5) * CELL - m.x, (r + 0.5) * CELL - m.y) < R) block[r * COLS + c] = 1;
+    }
+  }
+  return block;
+}
+
+function mines(w, t) {
+  const b = t.brain;
+  if (b.fleeTry > w.time) return;
+  const lit = w.mines.some((m) => m.fuse >= 0 && Math.hypot(m.x - t.x, m.y - t.y) < BLAST_R + 20);
+  if (b.flee > w.time && b.path.length && (b.fleeLit || !lit)) return;
+  if (!lit && !w.mines.some((m) => Math.hypot(m.x - t.x, m.y - t.y) < reach(t, m))) return;
+  const out = escape(w, t);
+  if (!out) { b.fleeTry = w.time + 0.3; return; }
+  flee(w, t, out, 0.1);
+  b.fleeLit = lit;
+}
+
+function boom(w, t, dt) {
+  const ty = t.type;
+  if (!ty.max || !w.crates.size) return false;
+  let best = null, bd = CELL * 9;
+  for (const m of w.mines) {
+    if (m.team !== t.team || m.fuse >= 0) continue;
+    const d = Math.hypot(m.x - t.x, m.y - t.y);
+    if (d < BLAST_R + 30 || d > bd || !w.sees(t.x, t.y, m.x, m.y, ty.gun.r)) continue;
+    if (![...w.crates].some((i) => { const c = w.center(i); return Math.hypot(c.x - m.x, c.y - m.y) < BLAST_R; })) continue;
+    const chain = w.mines.filter((o) => Math.hypot(o.x - m.x, o.y - m.y) < BLAST_R);
+    if (w.tanks.some((o) => o.alive && o.team === t.team && chain.some((c) => Math.hypot(o.x - c.x, o.y - c.y) < BLAST_R + 24))) continue;
+    best = m; bd = d;
+  }
+  if (!best) return false;
+  const a = Math.atan2(best.y - t.y, best.x - t.x);
+  t.turret = turnTo(t.turret, a, ty.turret * dt);
+  if (t.cool <= 0 && t.live < ty.max && Math.abs(wrap(a - t.turret)) < 0.03) w.fire(t, t.turret);
+  return true;
+}
+
+function escape(w, t, extra) {
+  const N = COLS * ROWS, list = extra ? [...w.mines, { ...extra, team: t.team, fuse: -1 }] : w.mines;
+  const block = hazard(t, list), other = hazard(t, list.filter((m) => Math.hypot(m.x - t.x, m.y - t.y) >= reach(t, m)));
+  const cost = new Float32Array(N).fill(Infinity), from = new Int16Array(N).fill(-1), done = new Uint8Array(N);
+  for (const m of w.mines) done[w.cellOf(m.x, m.y)] = 1;
+  const start = w.cellOf(Math.max(0, Math.min(COLS * CELL - 1, t.x)), Math.max(0, Math.min(ROWS * CELL - 1, t.y)));
+  cost[start] = 0; done[start] = 0;
+  let at = -1;
+  for (;;) {
+    let i = -1;
+    for (let j = 0; j < N; j++) if (!done[j] && cost[j] < Infinity && (i < 0 || cost[j] < cost[i])) i = j;
+    if (i < 0) break;
+    if (!block[i]) { at = i; break; }
+    done[i] = 1;
+    const c = i % COLS, r = (i - c) / COLS;
+    for (let a = -1; a <= 1; a++) for (let d = -1; d <= 1; d++) {
+      if ((!a && !d) || !w.open(c + a, r + d) || (a && d && (!w.open(c + a, r) || !w.open(c, r + d)))) continue;
+      const j = (r + d) * COLS + c + a, v = cost[i] + (a && d ? 1.4 : 1) + (other[j] ? 8 : 0);
+      if (!done[j] && v < cost[j]) { cost[j] = v; from[j] = i; }
+    }
+  }
+  if (at < 0) return null;
   const path = [];
-  for (let i = at; i >= 0 && f.from[i] >= 0; i = f.from[i]) path.unshift(w.center(i));
+  for (let i = at; i >= 0 && from[i] >= 0; i = from[i]) path.unshift(w.center(i));
   let len = 0, x = t.x, y = t.y;
   for (const p of path) { len += Math.hypot(p.x - x, p.y - y); x = p.x; y = p.y; }
   return { path, len };
@@ -326,7 +385,7 @@ function route(w, t, tgt) {
   b.repath = (1.4 + w.rng() * 1.8) * (1 - hunt * 0.5);
   b.path = [];
   if (!tgt) return;
-  const f = w.bfs(t.x, t.y, true);
+  const f = w.bfs(t.x, t.y, hazard(t, w.mines));
   if (f.cells.length < 2) return;
   const pf = w.fieldTo(tgt).dist, near = f.cells.filter((i) => f.dist[i] > 0 && f.dist[i] <= 6);
   if (!near.length) return;
