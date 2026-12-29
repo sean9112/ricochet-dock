@@ -20,11 +20,12 @@ const TOTAL = LEVELS.length;
 const SONG = ['day', 'dusk', 'night'];
 
 const KEY = 'ricochet-dock-2';
-const save = Object.assign({ unlocked: 0, best: {}, run: null, seen: '', sfx: true, music: true, guide: true, ctrl: 'tap', muted: false }, (() => {
+const save = Object.assign({ unlocked: 0, best: {}, run: null, seen: '', sfx: true, music: true, guide: true, ctrl: 'tap', triAim: 'swipe', muted: false }, (() => {
   try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
 })());
 if (save.ctrlV !== 2 || !['tri', 'tap', 'twin'].includes(save.ctrl)) { save.ctrl = 'tap'; save.ctrlV = 2; }
 delete save.twin;
+if (!['swipe', 'stick'].includes(save.triAim)) save.triAim = 'swipe';
 if (save.run && !(save.run.level < LEVELS.length)) save.run = null;
 if (save.run) save.run.level = CHECK(save.run.level);
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
@@ -32,10 +33,10 @@ const unlocked = () => (location.hash === '#all' ? TOTAL - 1 : Math.min(save.unl
 if (!save.seenV) { save.seen = [...new Set(save.seen + LEVELS.slice(0, unlocked()).map((l) => l.map.join('').replace(/[^1-9]/g, '')).join(''))].join(''); save.seenV = 1; store(); }
 const unlock = (n) => { if (n > save.unlocked) { save.unlocked = Math.min(TOTAL - 1, n); store(); } };
 const meet = (kinds) => { const met = [...new Set(kinds)].filter((k) => !save.seen.includes(k)); if (met.length) { save.seen += met.join(''); store(); } };
-const hintMode = () => (input.touch ? (save.ctrl === 'tap' ? 'touch' : save.ctrl) : 'mouse');
+const hintMode = () => (input.touch ? (save.ctrl === 'tap' ? 'touch' : save.ctrl === 'tri' && save.triAim === 'stick' ? 'triStick' : save.ctrl) : 'mouse');
 
 let mode = 'title', phase = '', timer = 0, world = null, run = null, demo = null, demoWait = 0;
-let slow = 1, slowFor = 0, freeze = 0, lastAim = null, queued = [];
+let slow = 1, slowFor = 0, freeze = 0, lastAim = null, queued = [], autoAt = 0;
 
 const size = () => ({ cw: Math.max(1, host.clientWidth), ch: Math.max(1, host.clientHeight) });
 const insets = () => {
@@ -337,6 +338,8 @@ function shots(q, p, live, drop) {
   for (const s of input.takeShots()) q.push({ s, until: now + 0.35 });
   if (q.length > 3) q.splice(0, q.length - 3);
   while (q.length && (!live || now > q[0].until)) q.shift();
+  const auto = input.autoFire;
+  if (auto && live && p && p.cool <= 0 && now >= autoAt && p.live < p.type.max) { autoAt = now + 0.2; q.length = 0; return Math.atan2(auto.y, auto.x); }
   if (!q.length || !p || p.cool > 0) return null;
   const { s } = q.shift();
   if (s.dir) return Math.atan2(s.dir[1], s.dir[0]);
@@ -506,8 +509,10 @@ function syncToggles() {
     b.textContent = t(k);
   }
   for (const b of document.querySelectorAll('[data-pick]')) b.setAttribute('aria-pressed', String(b.dataset.pick === save.ctrl));
-  if (input) input.ctrl = save.ctrl;
+  for (const b of document.querySelectorAll('[data-aim]')) b.setAttribute('aria-pressed', String(b.dataset.aim === save.triAim));
+  if (input) { input.ctrl = save.ctrl; input.triAim = save.triAim; }
   document.body.dataset.ctrl = save.ctrl;
+  document.body.dataset.aim = save.triAim;
   $('ctrlTip').innerHTML = t('ctrlTip', { mode: `<b>${t(CTRL[save.ctrl])}</b>` });
   audio.sfx = save.sfx;
   audio.music = save.music;
@@ -535,10 +540,10 @@ for (const b of document.querySelectorAll('[data-set]')) b.addEventListener('cli
   audio.unlock(); audio.play('click');
   save[k] = !save[k]; store(); syncToggles();
 });
-for (const b of document.querySelectorAll('[data-pick]')) b.addEventListener('click', () => {
+for (const [attr, k] of [['pick', 'ctrl'], ['aim', 'triAim']]) for (const b of document.querySelectorAll(`[data-${attr}]`)) b.addEventListener('click', () => {
   audio.unlock(); audio.play('click');
-  if (save.ctrl === b.dataset.pick) return;
-  save.ctrl = b.dataset.pick;
+  if (save[k] === b.dataset[attr]) return;
+  save[k] = b.dataset[attr];
   store(); syncToggles(); input.clear();
   if (mode !== 'title') layout(true);
 });
@@ -650,6 +655,7 @@ function boot(scene) {
   watch(scene);
   input = createInput(host, $('stick'));
   input.ctrl = save.ctrl;
+  input.triAim = save.triAim;
   input.on('pause', pause);
   input.on('touch', (on) => { body.classList.toggle('touch', on); layout(true); });
   body.classList.toggle('touch', input.touch);

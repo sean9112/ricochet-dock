@@ -284,8 +284,9 @@ function paintBand(g, world, skin) {
 const HINTS = {
   mouse: [[['W', 'A', 'S', 'D'], 'hMove'], [['kMouse'], 'hAim'], [['kLClick', 'kSpace'], 'hFire'], [['kRClick', 'Shift'], 'hMine'], [['P'], 'hPause'], [['F'], 'hFull']],
   touch: [[['kDragBL'], 'hMove'], [['kTap'], 'hFire'], [['kHold'], 'hAim'], [['kMineBtn'], 'hMine']],
-  tri: [[['kDragBL'], 'hMove'], [['kSlideBR'], 'hTurn'], [['kTapTop'], 'hFire'], [['kMineBtn'], 'hMine']],
-  twin: [[['kDragL'], 'hMove'], [['kDragR'], 'hAim'], [['kRelease'], 'hFire'], [['kMineBtn'], 'hMine']],
+  tri: [[['kDragBL'], 'hMove'], [['kSlideBR'], 'hTurn'], [['kTapTL'], 'hFire'], [['kMineBtn'], 'hMine']],
+  triStick: [[['kDragBL'], 'hMove'], [['kDragBR'], 'hAim'], [['kTapTL'], 'hFire'], [['kMineBtn'], 'hMine']],
+  twin: [[['kDragL'], 'hMove'], [['kDragR'], 'hAim'], [['kDragFar'], 'hAuto'], [['kMineBtn'], 'hMine']],
 };
 const word = (k) => (/^[a-z][A-Z]/.test(k) ? tr(k) : k);
 const hints = (kind) => (HINTS[kind] || HINTS.mouse).map(([caps, label]) => [caps.map(word), tr(label)]);

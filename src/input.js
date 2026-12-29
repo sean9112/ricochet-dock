@@ -2,7 +2,7 @@ const MOVE = {
   KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1],
   KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
 };
-const REACH = 52, TURN = 0.0085;
+const REACH = 52, TURN = 0.007, FIRE_AT = 0.6;
 
 export function createInput(canvas, stickEl) {
   const held = new Set();
@@ -10,16 +10,20 @@ export function createInput(canvas, stickEl) {
   const zoneL = document.getElementById('zoneL');
   const stick = { id: null, ox: 0, oy: 0, x: 0, y: 0, el: stickEl, zone: zoneL };
   const rs = { id: null, ox: 0, oy: 0, x: 0, y: 0, el: document.getElementById('stickR'), zone: document.getElementById('zoneR') };
+  let reach = REACH;
+  const fit = () => { reach = Math.round(Math.max(56, Math.min(84, Math.min(innerWidth, innerHeight) * 0.16))); rs.el.style.setProperty('--reach', `${reach}px`); };
+  fit();
+  addEventListener('resize', fit);
   const inZone = (el, x, y) => { const r = el.getBoundingClientRect(); return r.width > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
   const aims = new Map();
   const shots = [];
-  let mines = 0, turn = 0;
+  let mines = 0, turn = 0, spin = 0, spunAt = 0;
   let touchMode = matchMedia('(pointer: coarse)').matches;
   const setTouch = (on) => { if (touchMode === on) return; touchMode = on; listeners.touch.forEach((f) => f(on)); };
   let pad = { x: 0, y: 0, ax: 0, ay: 0, fire: false, mine: false, pause: false, active: false };
   const listeners = { pause: [], touch: [] };
 
-  const clear = () => { held.clear(); drop(stick); drop(rs); aims.clear(); turn = 0; };
+  const clear = () => { held.clear(); drop(stick); drop(rs); aims.clear(); turn = spin = 0; };
 
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) { if (e.metaKey) held.clear(); return; }
@@ -54,9 +58,9 @@ export function createInput(canvas, stickEl) {
       if (x < innerWidth / 2) { if (free(stick)) startL(); }
       else if (free(rs)) startR();
     } else if (api.ctrl === 'tri') {
-      if (y < innerHeight / 2) shots.push({ pad: true });
+      if (y < innerHeight / 2) { if (x >= innerWidth / 2) return; shots.push({ pad: true }); }
       else if (x < innerWidth / 2) { if (free(stick)) startL(); }
-      else if (free(rs)) startR();
+      else if (free(rs)) { startR(); spin = 0; }
     } else if (free(stick) && inZone(zoneL, x, y)) startL();
     else {
       aims.delete(e.pointerId);
@@ -68,14 +72,14 @@ export function createInput(canvas, stickEl) {
   canvas.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'mouse') return;
     if (e.pointerId === stick.id) moveL(e.clientX, e.clientY);
-    else if (e.pointerId === rs.id) { if (api.ctrl === 'tri') twist(e.clientX, e.timeStamp); else drag(rs, e.clientX, e.clientY); }
+    else if (e.pointerId === rs.id) { if (swiping()) twist(e.clientX, e.timeStamp); else drag(rs, e.clientX, e.clientY); }
     else if (aims.has(e.pointerId)) { const a = aims.get(e.pointerId); a.x = e.clientX; a.y = e.clientY; }
   });
 
   const lift = (e) => {
     if (e.pointerId === stick.id) drop(stick);
     else if (e.pointerId === rs.id) {
-      if (api.ctrl === 'twin' && e.type === 'pointerup' && api.active) shots.push(Math.hypot(rs.x, rs.y) > 0.3 ? { dir: [rs.x, rs.y] } : { pad: true });
+      if (swiping() && e.timeStamp - rs.lt < 70) spin = Math.sign(rs.v) * Math.min(Math.max(Math.abs(rs.v) - 3, 0) * 0.5, 6);
       drop(rs);
     }
     else if (aims.has(e.pointerId)) {
@@ -86,6 +90,7 @@ export function createInput(canvas, stickEl) {
   };
   canvas.addEventListener('pointerup', lift);
   canvas.addEventListener('pointercancel', lift);
+  const swiping = () => api.ctrl === 'tri' && api.triAim === 'swipe';
   const held_ = (id) => { try { return canvas.hasPointerCapture(id); } catch { return false; } };
   const stop = (e) => { if (api.active) e.preventDefault(); };
   document.addEventListener('touchmove', stop, { passive: false });
@@ -98,21 +103,25 @@ export function createInput(canvas, stickEl) {
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
   function grab(s, id, x, y) {
-    Object.assign(s, { id, ox: x, oy: y, x: 0, y: 0, lx: x, lt: 0 });
+    Object.assign(s, { id, ox: x, oy: y, x: 0, y: 0, lx: x, lt: 0, v: 0 });
     s.el.style.left = `${x}px`; s.el.style.top = `${y}px`;
     s.el.classList.add('on'); s.zone.classList.add('busy');
   }
   function drag(s, x, y) {
-    let dx = (x - s.ox) / REACH, dy = (y - s.oy) / REACH;
+    const R = s === rs ? reach : REACH;
+    let dx = (x - s.ox) / R, dy = (y - s.oy) / R;
     const m = Math.hypot(dx, dy);
     if (m > 1) { dx /= m; dy /= m; }
-    s.el.firstElementChild.style.transform = `translate(${dx * REACH}px, ${dy * REACH}px)`;
+    s.el.firstElementChild.style.transform = `translate(${dx * R}px, ${dy * R}px)`;
     s.x = dx; s.y = dy;
+    if (s === rs) s.el.classList.toggle('fire', api.ctrl === 'twin' && m >= FIRE_AT);
     return m;
   }
   function twist(x, at) {
     const d = x - rs.lx, dt = rs.lt ? Math.max(at - rs.lt, 4) : 16;
-    turn += d * TURN * Math.min(1 + Math.abs(d) / dt * 0.7, 2.6);
+    const r = d * TURN * Math.min(1 + Math.abs(d) / dt * 0.7, 2.3), k = Math.min(1, dt / 40);
+    turn += r;
+    rs.v = rs.v * (1 - k) + r / dt * 1000 * k;
     rs.lx = x; rs.lt = at;
   }
   function moveL(x, y) {
@@ -123,7 +132,7 @@ export function createInput(canvas, stickEl) {
   function drop(s) {
     s.id = null; s.x = s.y = 0;
     s.el.firstElementChild.style.transform = '';
-    s.el.classList.remove('on'); s.zone.classList.remove('busy');
+    s.el.classList.remove('on', 'fire'); s.zone.classList.remove('busy');
   }
 
   function pollPad() {
@@ -145,6 +154,8 @@ export function createInput(canvas, stickEl) {
   const api = {
     active: false,
     ctrl: 'tap',
+    triAim: 'swipe',
+    get autoFire() { return api.ctrl === 'twin' && rs.id !== null && Math.hypot(rs.x, rs.y) >= FIRE_AT - 1e-6 ? { x: rs.x, y: rs.y } : null; },
     get aimStick() { return rs.id !== null && Math.hypot(rs.x, rs.y) > 0.3 ? { x: rs.x, y: rs.y } : null; },
     get touch() { return touchMode; },
     get mouse() { return mouse; },
@@ -162,7 +173,12 @@ export function createInput(canvas, stickEl) {
     },
     takeShots() { return shots.splice(0); },
     takeMines() { const n = mines; mines = 0; return n; },
-    takeTurn() { const n = turn; turn = 0; return n; },
+    takeTurn() {
+      const now = performance.now(), dt = Math.min((now - spunAt) / 1000, 0.05);
+      spunAt = now;
+      if (spin && rs.id === null) { turn += spin * dt; spin *= Math.exp(-8 * dt); if (Math.abs(spin) < 0.05) spin = 0; }
+      const n = turn; turn = 0; return n;
+    },
     mine() { if (api.active) mines++; },
     clear,
   };
