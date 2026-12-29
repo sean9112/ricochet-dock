@@ -35,7 +35,10 @@ const DEV = ((n) => (n >= 1 && n <= TOTAL ? n - 1 : -1))(Number(new URLSearchPar
 const store = () => { if (DEV >= 0) return; try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 const unlocked = () => (location.hash === '#all' ? TOTAL - 1 : Math.min(save.unlocked, TOTAL - 1));
 if (!save.seenV) { save.seen = [...new Set(save.seen + LEVELS.slice(0, unlocked()).map((l) => l.map.join('').replace(/[^1-9]/g, '')).join(''))].join(''); save.seenV = 1; store(); }
-const unlock = (n) => { if (n > save.unlocked) { save.unlocked = Math.min(TOTAL - 1, n); store(); } };
+const unlock = (n) => { if (n >= TOTAL && !save.done) { save.done = true; store(); } if (n > save.unlocked) { save.unlocked = Math.min(TOTAL - 1, n); store(); } };
+const cleared = (c) => (c >= TOTAL - 1 ? !!save.done || save.best[TOTAL - 1] != null : save.unlocked > c);
+const free = (i) => location.hash === '#all' || CHECK(i) === i || cleared(Math.min(TOTAL - 1, Math.ceil((i + 1) / 10) * 10 - 1));
+const forward = (n) => !save.run || n >= save.run.level;
 const meet = (kinds) => { const met = [...new Set(kinds)].filter((k) => !save.seen.includes(k)); if (met.length) { save.seen += met.join(''); store(); } };
 const hintMode = () => (input.touch ? (save.ctrl === 'tap' ? 'touch' : save.ctrl === 'tri' && save.triAim === 'stick' ? 'triStick' : save.ctrl) : 'mouse');
 
@@ -127,7 +130,7 @@ function startRun(level, lives = START_LIVES) {
 
 function remember(retry) {
   save.unlocked = Math.max(save.unlocked, run.level);
-  if (!retry && CHECK(run.level) === run.level) save.run = { level: run.level, lives: run.lives };
+  if (!retry && CHECK(run.level) === run.level && forward(run.level)) save.run = { level: run.level, lives: run.lives };
   store();
 }
 
@@ -225,7 +228,7 @@ function advance() {
   }
   if (run.lives > 0) return beginLevel(true);
   const lv = run.level, cp = DEV >= 0 ? lv : CHECK(lv);
-  save.run = { level: cp, lives: START_LIVES };
+  if (forward(cp)) save.run = { level: cp, lives: START_LIVES };
   store();
   finish(t('over'), t('overText', { n: lv + 1, name: levelName(lv) }), [[t('kills'), run.kills], [t('reached'), lv + 1], [t('deaths'), run.deaths]], t('retryFrom', { n: cp + 1 }), () => startRun(cp));
 }
@@ -565,7 +568,7 @@ on('btnStart', () => { const r = save.run; if (r) startRun(r.level, r.lives); el
 on('btnLevels', () => {
   const max = unlocked(), cur = save.run ? save.run.level : -1;
   $('levelGrid').innerHTML = ZONE_RANGE.map(([a, b], k) => { return `<h3>${zoneName(k)}　${a + 1}–${b}</h3><div class="grid">${LEVELS.slice(a, b).map((l, j) => {
-    const i = a + j, seen = i <= max, open = seen && (CHECK(i) === i || location.hash === '#all'), best = save.best[i];
+    const i = a + j, seen = i <= max, open = seen && free(i), best = save.best[i];
     return `<button type="button" data-n="${i}" class="${[i === cur ? 'now' : '', CHECK(i) === i ? 'cp' : '', seen && !open ? 'past' : ''].join(' ').trim()}" ${open ? '' : 'disabled'}><b>${i + 1}</b>${seen ? levelName(i) : t('locked')}<small>${best ? t('best', { s: best }) : seen ? t('notCleared') : '　'}</small></button>`;
   }).join('')}</div>`; }).join('');
   $('adventure').hidden = true;
