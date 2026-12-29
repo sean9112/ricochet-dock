@@ -3,7 +3,7 @@ const MOVE = {
   KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1],
   KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
 };
-const REACH = 52, TURN = 0.007, FIRE_AT = 0.78;
+const REACH = 52, TURN = 0.007, FIRE_AT = 0.78, EDGE = 28;
 
 export function createInput(canvas, stickEl) {
   const held = new Set();
@@ -11,8 +11,16 @@ export function createInput(canvas, stickEl) {
   const zoneL = document.getElementById('zoneL');
   const stick = { id: null, ox: 0, oy: 0, x: 0, y: 0, el: stickEl, zone: zoneL };
   const rs = { id: null, ox: 0, oy: 0, x: 0, y: 0, el: document.getElementById('stickR'), zone: document.getElementById('zoneR') };
-  let reach = REACH;
-  const fit = () => { reach = Math.round(clamp(Math.min(innerWidth, innerHeight) * 0.19, 64, 96)); rs.el.style.setProperty('--reach', `${reach}px`); };
+  const probe = document.getElementById('probe');
+  let reach = REACH, edgeT = EDGE, edgeB = EDGE;
+  const fit = () => {
+    reach = Math.round(clamp(Math.min(innerWidth, innerHeight) * 0.19, 64, 96));
+    rs.el.style.setProperty('--reach', `${reach}px`);
+    const cs = getComputedStyle(probe);
+    edgeT = (parseFloat(cs.paddingTop) || 0) + EDGE;
+    edgeB = Math.max((parseFloat(cs.paddingBottom) || 0) + 14, EDGE);
+    document.documentElement.style.setProperty('--edge-b', `${edgeB}px`);
+  };
   fit();
   addEventListener('resize', fit);
   const inZone = (el, x, y) => { const r = el.getBoundingClientRect(); return r.width > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
@@ -61,6 +69,7 @@ export function createInput(canvas, stickEl) {
     setTouch(true);
     if (!api.active) return;
     const x = e.clientX, y = e.clientY;
+    if (y < edgeT || y > innerHeight - edgeB) return;
     const startL = () => grab(stick, e.pointerId, x, y), startR = () => grab(rs, e.pointerId, x, y);
     const free = (s) => s.id === null || !held_(s.id);
     if (api.ctrl === 'twin') {

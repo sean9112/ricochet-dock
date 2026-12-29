@@ -142,7 +142,7 @@ body.coop[data-mode=net] #foes { display: flex; }
 #stickR i { z-index: 1; }
 #stickR.fire::before { background: rgba(242, 181, 212, .45); border-color: var(--pink-deep); }
 #stickR.fire i { background: var(--pink); }
-.zone { position: fixed; z-index: 1; bottom: var(--safe-b); width: var(--zone); height: var(--zone); pointer-events: none; display: none; }
+.zone { position: fixed; z-index: 1; bottom: var(--edge-b, var(--safe-b)); width: var(--zone); height: var(--zone); pointer-events: none; display: none; }
 #zoneL { left: calc(var(--safe-l) * .5); }
 #zoneR { right: calc(84px + var(--safe-r)); }
 .zone::before { content: ""; position: absolute; left: 50%; top: 50%; width: min(calc(var(--zone) * .56), 116px); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; background: rgba(42, 48, 98, .1); border: 3px dashed rgba(42, 48, 98, .38); transition: opacity .15s; }
