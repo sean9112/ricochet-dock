@@ -36,7 +36,7 @@ export function createInput(canvas, stickEl) {
 
   const clear = () => { held.clear(); drop(stick); drop(rs); aims.clear(); turn = spin = 0; };
 
-  const upAt = {};
+  const upAt = {}, down = new Set();
   const log = new URLSearchParams(location.search).has('keys') ? keyLog(held) : null;
   addEventListener('keydown', (e) => {
     if (log) log(e);
@@ -47,8 +47,9 @@ export function createInput(canvas, stickEl) {
       const f = document.activeElement;
       if (f && f !== document.body && f.blur) f.blur();
     }
+    if (k && !e.repeat) down.add(k);
     const late = upAt[k] !== undefined && e.timeStamp < upAt[k] && upAt[k] - e.timeStamp < 1000;
-    if (k && !(e.repeat && !held.has(k)) && !late) held.add(k);
+    if (k && down.has(k) && !late) held.add(k);
     if (e.ctrlKey || e.altKey) return;
     if (shift && api.active && !e.repeat) mines++;
     if (e.code === 'Space' && api.active && !e.repeat) shots.push(mouse.seen && !touchMode ? { sx: mouse.x, sy: mouse.y } : { pad: true });
@@ -56,11 +57,12 @@ export function createInput(canvas, stickEl) {
   addEventListener('keyup', (e) => {
     if (log) log(e);
     const k = codeOf(e);
-    if (k) { held.delete(k); upAt[k] = e.timeStamp; }
-    else if (!e.code || e.keyCode === 229) held.clear();
+    if (k) { held.delete(k); down.delete(k); upAt[k] = e.timeStamp; }
+    else if (!e.code || e.keyCode === 229) { held.clear(); down.clear(); }
     if (e.key === 'Meta') held.clear();
   });
   addEventListener('blur', clear);
+  addEventListener('focus', clear);
   document.addEventListener('visibilitychange', () => { if (document.hidden) clear(); });
 
   let buttons = 0;

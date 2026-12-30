@@ -510,8 +510,10 @@ async function toggleFull() {
   } catch {}
   finally { fullBusy = false; syncFull(); }
 }
-document.addEventListener('fullscreenchange', () => { syncFull(); settle(); });
-document.addEventListener('webkitfullscreenchange', () => { syncFull(); settle(); });
+const release = () => { if (input) input.clear(); };
+function onFull() { syncFull(); settle(); release(); for (const ms of [250, 600, 1100]) setTimeout(release, ms); }
+document.addEventListener('fullscreenchange', onFull);
+document.addEventListener('webkitfullscreenchange', onFull);
 const installer = createInstall({ list: $('installSteps'), open: () => { $('install').hidden = false; }, change: () => { syncFull(); syncInstall(); if (!installer.available) $('install').hidden = true; } });
 function syncInstall() { $('btnInstall').hidden = !installer.available; }
 
