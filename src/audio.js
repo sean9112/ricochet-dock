@@ -135,6 +135,21 @@ const SOUNDS = {
     tone({ f0: 90, f1: 40, t: 0.54, dur: 0.6, vol: 0.4, drive: true });
   },
   bonus() { for (const [i, f] of [1046, 1318, 1568, 2093].entries()) tone({ f0: f, t: 0.5 + i * 0.07, dur: 0.4, vol: 0.06, send: 0.5 }); },
+  streak(p, q, n = 2) {
+    const m = Math.min(n, 6), root = 392 * 2 ** (((m - 2) * 2) / 12), steps = [0, 4, 7, 12, 16, 19].slice(0, m), end = (steps.length - 1) * 0.07;
+    brass(steps.map((s, i) => [i * 0.07, root * 2 ** (s / 12), i === steps.length - 1 ? 0.42 : 0.1]), 0.075);
+    tone({ f0: 95, f1: 42, dur: 0.28, vol: 0.4, drive: true });
+    hiss({ type: 'highpass', f0: 5200, t: end, dur: 0.55, vol: 0.1 + m * 0.02, send: 0.5 });
+    for (let i = 0; i < m + 2; i++) tone({ f0: root * 4 * (1 + i * 0.18), t: end + 0.05 + i * 0.04, dur: 0.25, vol: 0.028, send: 0.6 });
+  },
+  whistle() {
+    for (const [t, d] of [[0, 0.14], [0.2, 0.55]]) {
+      tone({ f0: 2300, f1: 2240, t, dur: d, vol: 0.11, send: 0.25 });
+      tone({ f0: 2330, f1: 2270, t, dur: d, vol: 0.05 });
+      hiss({ f0: 2300, q: 6, t, dur: d, vol: 0.08 });
+    }
+    tone({ f0: 130, f1: 60, t: 0.2, dur: 0.4, vol: 0.3, drive: true });
+  },
   victory() {
     brass([[0, 523], [0.15, 523], [0.3, 523], [0.45, 659, 0.3], [0.8, 587], [0.95, 659], [1.1, 784, 1.1]], 0.08);
     for (const f of [262, 330, 392]) tone({ type: 'triangle', f0: f, t: 1.1, dur: 1.4, vol: 0.06, send: 0.5 });

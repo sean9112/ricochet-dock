@@ -160,6 +160,31 @@ function beginLevel(retry = false, again = false) {
   setLayers(world.enemies.map((t) => t.kind));
 }
 
+const STREAK = 4, streaks = { w: null, runs: new Map() };
+let streakTimer = 0;
+function streak(ev, p, w) {
+  const by = ev.by, v = ev.tank;
+  if (!by || by === v || (by.side ?? by.team) === (v.side ?? v.team)) return 0;
+  if (streaks.w !== w) { streaks.w = w; streaks.runs.clear(); }
+  const r = streaks.runs.get(by) || { n: 0, at: -99 };
+  if (w.time - r.at > STREAK) r.n = 0;
+  r.n++; r.at = w.time;
+  streaks.runs.set(by, r);
+  if (by === p && r.n >= 2) showStreak(r.n);
+  return r.n;
+}
+function showStreak(n) {
+  const el = $('streak'), k = Math.min(n, 6);
+  el.className = `k${k}`;
+  el.innerHTML = `<b>×${n}</b><span>${t(`kill${k}`)}</span>`;
+  el.hidden = false;
+  el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+  clearTimeout(streakTimer);
+  streakTimer = setTimeout(() => { el.hidden = true; }, 1800);
+  audio.play('streak', 0, 1, n);
+  haptics.buzz('streak');
+}
+
 function hideCard() {
   const el = $('card');
   if (el.hidden) return;
@@ -267,7 +292,7 @@ function chip(kind, n, size) {
   return s;
 }
 
-const PANELS = ['levels', 'codex', 'settings', 'mpName', 'adventure', 'install'];
+const PANELS = ['levels', 'codex', 'settings', 'mpName', 'adventure', 'install', 'picker', 'fullHint'];
 const tally = (tanks) => { const n = {}; for (const t of tanks) n[t.kind] = (n[t.kind] || 0) + 1; return n; };
 const byOrder = (a, b) => ORDER.indexOf(a) - ORDER.indexOf(b);
 let hudKey = '';
@@ -327,6 +352,7 @@ function events(w, quiet) {
       case 'blast': audio.play('explode', pp, 1, true); break;
       case 'kill':
         audio.play('explode', pp, 1);
+        if (phase === 'fight') streak(ev, p, w);
         if (ev.tank.team === 1 && phase === 'fight' && p.alive) {
           run.kills++;
           run.dead.add(ev.tank.no);
@@ -549,6 +575,7 @@ function restart() {
 const on = (id, fn, sound = 'click') => $(id).addEventListener('click', (e) => { audio.unlock(); audio.play(sound); fn(e); });
 on('btnSound', () => { toggleMute(); $('btnSound').blur(); });
 on('btnFull', () => { toggleFull(); $('btnFull').blur(); });
+on('fhGo', () => { $('fullHint').hidden = true; toggleFull(); });
 on('btnInstall', () => { audio.play('click'); installer.go(); $('btnInstall').blur(); });
 on('btnPause', () => (mode === 'net' ? multi.menu() : pause()));
 $('btnMine').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); audio.unlock(); input.mine(); });
@@ -622,7 +649,7 @@ for (const p of PANELS.map($)) p.addEventListener('click', (e) => { if (e.target
 const multi = createMulti({
   $, audio, haptics, save, W, SONG,
   get view() { return view; }, get input() { return input; }, get mode() { return mode; },
-  setMode, layout, showCard, hideCard, goTitle, goLobby, aimPoint, on, shots, levelCard, clearCard, foesBar, setLayers, unlock, meet,
+  setMode, layout, showCard, hideCard, streak, goTitle, goLobby, aimPoint, on, shots, levelCard, clearCard, foesBar, setLayers, unlock, meet,
   reach: () => unlocked(),
   tankURL: (k) => (tankURLs[k] ||= portrait(k, 30).toDataURL()),
 });
@@ -698,7 +725,10 @@ function boot(scene) {
   const invite = () => { const m = /^#room=([0-9A-Za-z]{4})$/.exec(location.hash); if (m && !multi.active && mode === 'title') multi.open(m[1].toUpperCase()); };
   invite();
   addEventListener('hashchange', invite);
-  if (DEV >= 0) { body.classList.add('dev'); startRun(DEV); onTurn(); } else if (installer.mobile && installer.available && !/^#room=/.test(location.hash)) installer.show();
+  const invited = /^#room=/.test(location.hash);
+  if (DEV >= 0) { body.classList.add('dev'); startRun(DEV); onTurn(); }
+  else if (installer.mobile) { if (installer.available && !invited) installer.show(); }
+  else if (canFull && !save.fullHint && !fullEl() && !standalone() && !input.touch && !invited) { $('fullHint').hidden = false; save.fullHint = true; store(); }
   body.classList.add('ready');
   if (!fontsReady) fontWait.then(() => { if (view) view.stale = true; layout(true); });
 }

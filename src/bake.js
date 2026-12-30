@@ -526,6 +526,19 @@ export function fxTextures() {
   sf.addColorStop(0, 'rgba(255,255,255,0)'); sf.addColorStop(0.7, 'rgba(255,255,255,.9)'); sf.addColorStop(1, 'rgba(255,255,255,1)');
   s.fillStyle = sf; rr(s, 0, 1, 32, 6, 3); s.fill();
   out.spark = spark;
+  const [bubble, u] = layer(128, 128, 1);
+  const uf = u.createRadialGradient(64, 64, 20, 64, 64, 60);
+  uf.addColorStop(0, 'rgba(255,255,255,0)'); uf.addColorStop(0.62, 'rgba(255,255,255,.1)'); uf.addColorStop(0.9, 'rgba(255,255,255,.42)'); uf.addColorStop(1, 'rgba(255,255,255,.7)');
+  u.fillStyle = uf; u.beginPath(); u.arc(64, 64, 60, 0, TAU); u.fill();
+  u.strokeStyle = 'rgba(255,255,255,.95)'; u.lineWidth = 3.5; u.beginPath(); u.arc(64, 64, 59, 0, TAU); u.stroke();
+  u.lineCap = 'round'; u.strokeStyle = 'rgba(255,255,255,.9)'; u.lineWidth = 7;
+  u.beginPath(); u.arc(64, 64, 47, Math.PI * 1.08, Math.PI * 1.38); u.stroke();
+  u.lineWidth = 5; u.beginPath(); u.arc(64, 64, 47, Math.PI * 1.46, Math.PI * 1.52); u.stroke();
+  out.bubble = bubble;
+  const [arcs, v] = layer(128, 128, 1);
+  v.strokeStyle = '#ffffff'; v.lineWidth = 4; v.lineCap = 'round';
+  for (let i = 0; i < 3; i++) { const a = (i / 3) * TAU; v.beginPath(); v.arc(64, 64, 61, a, a + 0.75); v.stroke(); }
+  out.arcs = arcs;
   const [ring, q] = layer(128, 128, 1);
   q.strokeStyle = '#ffffff'; q.lineWidth = 6; q.beginPath(); q.arc(64, 64, 58, 0, TAU); q.stroke();
   out.ring = ring;

@@ -3,6 +3,7 @@ const KIND = {
   hit: { ms: 30, gap: 60 },
   boom: { ms: 40, gap: 90 },
   die: { ms: [70, 50, 110], gap: 0, ticks: 2 },
+  streak: { ms: [25, 45, 25, 45, 60], gap: 0, ticks: 3 },
 };
 
 export function createHaptics() {

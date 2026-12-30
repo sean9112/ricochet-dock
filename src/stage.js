@@ -1,4 +1,5 @@
 import { CELL, COLS, W, H, ZONES, BLAST_R, MUZZLE } from './config.js';
+import { SHIELD } from './world.js';
 import { TankSprite, LIFT, TURRET_LIFT, HULL_Z, TURRET_Z, layer, INK, TAU } from './sprites.js';
 import { t as tr, FONT } from './i18n.js';
 import { bandOf, hintImage, EDGE, BH, WALL_Z, CRATE_Z, BZ, MX, MT, MB, lampSpots, bollardSpots, packWalls, crateImage, crateShadow, bakeGround, caustics, seaGradient, boatImage, buoyImage, shipImage, koiImage, sparkleImage, mineImage, bulletImage, fxTextures } from './bake.js';
@@ -56,6 +57,7 @@ export class Stage extends P.Scene {
     this.trailG = this.add.graphics().setDepth(2600);
     this.aimG = this.add.graphics().setDepth(3000);
     this.glows = new Pool(this, 'glow', P.BlendModes.ADD, 2950);
+    this.bubbles = new Pool(this, 'bubble', P.BlendModes.NORMAL, 0);
     this.bulletPool = new Pool(this, 'dot', P.BlendModes.NORMAL, 0);
     this.minePool = new Pool(this, 'dot', P.BlendModes.NORMAL, -700);
     this.flames = new Pool(this, 'flash', P.BlendModes.ADD, 0);
@@ -494,6 +496,15 @@ export class Stage extends P.Scene {
     }
     if (this.light) this.lightMap(w, z);
 
+    for (const t of w.tanks) {
+      if (!t.alive || !(t.shield > 0)) continue;
+      const left = t.bornAt !== undefined ? SHIELD - (w.time - t.bornAt) : t.shield;
+      if (left < 0.9 && Math.sin(now * 38) < 0) continue;
+      const c = TINT[t.team] ?? TINT[1], s = (t.r + 17) * 2 / 128 * (1 + Math.sin(now * 7 + t.id) * 0.04);
+      this.bubbles.get('bubble').setPosition(t.x, t.y - 6).setScale(s).setTint(c).setAlpha(0.8).setRotation(0).setDepth(t.y + 3);
+      this.bubbles.get('arcs').setPosition(t.x, t.y - 6).setScale(s).setTint(0xffffff).setAlpha(0.75).setRotation(now * 2.4 + t.id).setDepth(t.y + 3.1);
+      this.glows.get().setPosition(t.x, t.y - 6).setScale(((t.r + 24) * 2) / 128).setTint(c).setAlpha(0.35);
+    }
     this.drawAim(aim, now);
     const showYou = p && p.alive && !w.demo && (w.time < 2.2 || (p.bornAt !== undefined && w.time - p.bornAt < 2.2));
     if (showYou) {
@@ -504,7 +515,7 @@ export class Stage extends P.Scene {
 
     this.ageMarks(w);
     if (this.dirty) { this.decals.render(); this.dirty = false; }
-    this.glows.end(); this.bulletPool.end(); this.minePool.end(); this.flames.end();
+    this.glows.end(); this.bubbles.end(); this.bulletPool.end(); this.minePool.end(); this.flames.end();
   }
 
   lightMap(w, z) {

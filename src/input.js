@@ -3,6 +3,8 @@ const MOVE = {
   KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1],
   KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
 };
+const CODE = { 87: 'KeyW', 65: 'KeyA', 83: 'KeyS', 68: 'KeyD', 38: 'ArrowUp', 40: 'ArrowDown', 37: 'ArrowLeft', 39: 'ArrowRight' };
+const codeOf = (e) => (MOVE[e.code] ? e.code : CODE[e.keyCode] || '');
 const REACH = 52, TURN = 0.007, FIRE_AT = 0.78, EDGE = 28;
 
 export function createInput(canvas, stickEl) {
@@ -35,12 +37,19 @@ export function createInput(canvas, stickEl) {
   const clear = () => { held.clear(); drop(stick); drop(rs); aims.clear(); turn = spin = 0; };
 
   addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) { if (e.metaKey) held.clear(); return; }
-    if (MOVE[e.code]) { held.add(e.code); if (api.active) e.preventDefault(); }
-    if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && api.active && !e.repeat) { e.preventDefault(); mines++; }
-    if (e.code === 'Space' && api.active) { e.preventDefault(); if (!e.repeat) shots.push(mouse.seen && !touchMode ? { sx: mouse.x, sy: mouse.y } : { pad: true }); }
+    if (e.metaKey) { held.clear(); return; }
+    const k = codeOf(e), shift = e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.key === 'Shift';
+    if (api.active && (k || shift || e.code === 'Space')) {
+      e.preventDefault();
+      const f = document.activeElement;
+      if (f && f !== document.body && f.blur) f.blur();
+    }
+    if (k) held.add(k);
+    if (e.ctrlKey || e.altKey) return;
+    if (shift && api.active && !e.repeat) mines++;
+    if (e.code === 'Space' && api.active && !e.repeat) shots.push(mouse.seen && !touchMode ? { sx: mouse.x, sy: mouse.y } : { pad: true });
   });
-  addEventListener('keyup', (e) => { held.delete(e.code); if (e.key === 'Meta') held.clear(); });
+  addEventListener('keyup', (e) => { const k = codeOf(e); if (k) held.delete(k); if (e.key === 'Meta') held.clear(); });
   addEventListener('blur', clear);
   document.addEventListener('visibilitychange', () => { if (document.hidden) clear(); });
 

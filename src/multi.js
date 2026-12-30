@@ -75,11 +75,13 @@ const loadPeer = () => peerLoad || (peerLoad = new Promise((resolve, reject) => 
   document.head.append(s);
 }));
 
+const FLAG = '<svg viewBox="0 0 64 64" aria-hidden="true"><defs><clipPath id="finishFlag"><path d="M16 10h36l-6 12 6 12H16z"/></clipPath></defs><path d="M16 10h36l-6 12 6 12H16z" fill="#fff"/><g clip-path="url(#finishFlag)" fill="#2a3062"><rect x="22" y="10" width="6" height="6"/><rect x="34" y="10" width="6" height="6"/><rect x="46" y="10" width="6" height="6"/><rect x="16" y="16" width="6" height="6"/><rect x="28" y="16" width="6" height="6"/><rect x="40" y="16" width="6" height="6"/><rect x="22" y="22" width="6" height="6"/><rect x="34" y="22" width="6" height="6"/><rect x="46" y="22" width="6" height="6"/><rect x="16" y="28" width="6" height="6"/><rect x="28" y="28" width="6" height="6"/><rect x="40" y="28" width="6" height="6"/></g><path d="M16 10h36l-6 12 6 12H16z" fill="none" stroke="#2a3062" stroke-width="3.5" stroke-linejoin="round"/><path d="M14 6v52" stroke="#2a3062" stroke-width="5" stroke-linecap="round"/></svg>';
+
 export function createMulti(ctx) {
   const { $, audio, W } = ctx;
   let client = null, link = null, hosting = null, code = '', stage = 'off', lastWorld = null;
   let queued = [], lobbyKey = '', dead = null, overAt = 0, cardKey = '', retry = 0, leaving = false, lock = null;
-  let token = 0, retryTimer = 0, hiddenAt = 0, lostAt = 0, parked = false, shownRules = '', want = 'versus', pauseShown = false, foesKey = '';
+  let token = 0, retryTimer = 0, hiddenAt = 0, lostAt = 0, parked = false, shownRules = '', picking = '', shownPick = '', want = 'versus', pauseShown = false, foesKey = '';
   const now = () => performance.now() / 1000;
 
   const msg = (text) => { $('mpMsg').textContent = text || ''; };
@@ -272,7 +274,7 @@ export function createMulti(ctx) {
   }
 
   function resetGame() {
-    for (const id of ['netMenu', 'netResult', 'nmWho', 'watching']) $(id).hidden = true;
+    for (const id of ['netMenu', 'netResult', 'nmWho', 'watching', 'picker']) $(id).hidden = true;
     $('feed').replaceChildren();
     document.body.classList.remove('coop');
     if (pauseShown) audio.pauseSong(false);
@@ -338,9 +340,18 @@ export function createMulti(ctx) {
       return `<div class="rule"><span>${ic(k)}${T(LABEL[k])}</span><div class="stepper">${nudge(at - 1, '−')}${pips(v, top)}<b>${v}</b>${nudge(at + 1, '+')}</div></div>`;
     };
     const tile = (k, v, img, name, lock) => `<button type="button" class="tile${lock ? ' lock' : ''}" data-rule="${k}" data-v='${JSON.stringify(v)}' aria-pressed="${value(k) === v}" ${off || lock ? 'disabled' : ''}><img src="${img}" alt=""><span>${name}</span></button>`;
+    const levelTile = (n) => tile('level', n, thumb(LEVELS[n].map, ZONE_OF(n)), n > reach ? T('levelN', { n: n + 1 }) : `${n + 1}　${levelName(n)}`, n > reach);
+    const arenaTile = (a) => tile('arena', a.id, thumb(a.map, a.zone), arenaName(a.id));
+    const cur = arena(r.arena) || ARENAS[0];
+    const pick = (k, img, name) => `<button type="button" class="pick" data-open="${k}" ${off ? 'disabled' : ''}><img src="${img}" alt=""><b>${name}</b>${off ? '' : ic('swap')}</button>`;
     const groups = coop
-      ? [[T('gLevel'), `<div class="tiles">${STARTS.map((n) => tile('level', n, thumb(LEVELS[n].map, ZONE_OF(n)), n > reach ? T('levelN', { n: n + 1 }) : `${n + 1}　${levelName(n)}`, n > reach)).join('')}</div>`], [T('gRules'), seg('ff')]]
-      : [[T('gArena'), `<div class="tiles">${ARENAS.map((a) => tile('arena', a.id, thumb(a.map, a.zone), arenaName(a.id))).join('')}</div>${seg('mode')}${seg('ff')}`], [T('gTank'), ['speed', 'weapon'].map(seg).join('') + ['max', 'bounces', 'mines'].map(step).join('')]];
+      ? [[T('gLevel'), pick('level', thumb(LEVELS[r.start].map, ZONE_OF(r.start)), `${r.start + 1}　${levelName(r.start)}`)], [T('gRules'), seg('ff')]]
+      : [[T('gArena'), `${pick('arena', thumb(cur.map, cur.zone), arenaName(cur.id))}${seg('mode')}${seg('ff')}`], [T('gTank'), ['speed', 'weapon'].map(seg).join('') + ['max', 'bounces', 'mines'].map(step).join('')]];
+    if (picking && (off || picking !== (coop ? 'level' : 'arena'))) closePicker();
+    if (picking) {
+      const tiles = picking === 'level' ? STARTS.map(levelTile).join('') : ARENAS.map(arenaTile).join('');
+      if (tiles !== shownPick) { shownPick = tiles; $('pkTiles').innerHTML = tiles; }
+    }
     const rules = groups.map(([h, body]) => `<div class="rbox"><div class="rgroup"><h4>${h}</h4>${body}</div></div>`).join('');
     if (rules !== shownRules) { shownRules = rules; $('lbRules').innerHTML = rules; }
     const go = $('lbGo'), mine = me();
@@ -370,6 +381,7 @@ export function createMulti(ctx) {
     else if (d.bot !== undefined) client.act({ type: 'bot', slot: Number(d.bot), on: true });
     else if (d.unbot !== undefined) client.act({ type: 'bot', slot: Number(d.unbot), on: false });
     else if (d.host !== undefined) client.act({ type: 'host', to: d.host });
+    else if (d.open) openPicker(d.open);
     else if (d.rule) {
       const v = JSON.parse(d.v), k = d.rule;
       if (k === 'arena') client.act({ type: 'arena', arena: v });
@@ -382,6 +394,24 @@ export function createMulti(ctx) {
       else { const m = me(); client.act({ type: 'ready', on: !(m && m.ready) }); }
     } else if (b.id === 'lbLeave') quit();
     else if (b.id === 'lbShare') share();
+  });
+
+  function openPicker(k) {
+    picking = k; shownPick = '';
+    $('pkTitle').textContent = T(k === 'level' ? 'levels' : 'pickArena');
+    $('picker').hidden = false;
+    renderLobby(true);
+  }
+  function closePicker() { picking = ''; $('picker').hidden = true; }
+  new MutationObserver(() => { if ($('picker').hidden) picking = ''; }).observe($('picker'), { attributes: true, attributeFilter: ['hidden'] });
+  $('pkTiles').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || b.disabled || !client) return;
+    audio.unlock(); audio.play('click');
+    const v = JSON.parse(b.dataset.v);
+    if (b.dataset.rule === 'arena') client.act({ type: 'arena', arena: v });
+    else client.act({ type: 'level', level: v });
+    closePicker();
   });
 
   async function share() {
@@ -455,7 +485,16 @@ export function createMulti(ctx) {
         setTimeout(() => { if (cardKey === 'ot') { ctx.hideCard(); cardKey = ''; } }, 2200);
         audio.intensity(3);
         break;
-      case 'over': overAt = now() + 1.6; audio.stopSong(0.8); break;
+      case 'over': {
+        overAt = now() + 1.8;
+        audio.stopSong(0.6);
+        audio.play('whistle');
+        const s = sideOf(), coop = isCoop(), cls = coop || (s !== null && n.winner === s) ? 'win' : s === null ? '' : 'lose';
+        ctx.showCard(`<div class="flag">${FLAG}</div><h2>${T('finish')}</h2>`, `finish ${cls}`);
+        cardKey = 'over';
+        dead = null;
+        break;
+      }
       case 'clear':
         if (client.world.player) ctx.unlock(n.level + 1);
         ctx.clearCard(n.level, n.time);
@@ -560,24 +599,27 @@ export function createMulti(ctx) {
     }
     const names = new Map(client.world.tanks.map((t) => [t.owner, t]));
     const rows = o.stats.map(([id, k, d]) => ({ id, k, d, t: names.get(id) })).filter((x) => x.t).sort((a, b) => a.t.side - b.t.side || b.k - a.k);
-    $('nrTable').innerHTML = `<tr><th></th><th ${tip('kills')}>${ic('weapon')}</th><th ${tip('deaths')}>${ic('burst')}</th></tr>` + rows.map((x) => `<tr class="${x.id === client.id ? 'me' : ''}"><td><img class="tk" src="${ctx.tankURL(['player', 'foe', 'ally'][x.t.team])}" alt="">${esc(x.t.name)}</td><td>${x.k}</td><td>${x.d}</td></tr>`).join('');
+    const best = (list) => list.filter((x) => x.k > 0).sort((a, b) => b.k * 2 - b.d - (a.k * 2 - a.d) || b.k - a.k || a.d - b.d)[0];
+    const mvp = best(rows.filter((x) => coop || x.t.side === o.winner)), svp = coop ? null : best(rows.filter((x) => x.t.side !== o.winner));
+    const medal = (x) => (x === mvp ? '<em class="medal mvp">MVP</em>' : x === svp ? '<em class="medal svp">SVP</em>' : '');
+    $('nrTable').innerHTML = `<tr><th></th><th ${tip('kills')}>${ic('weapon')}</th><th ${tip('deaths')}>${ic('burst')}</th></tr>` + rows.map((x) => `<tr class="${[x.id === client.id ? 'me' : '', x === mvp ? 'mvp' : ''].join(' ').trim()}"><td><img class="tk" src="${ctx.tankURL(['player', 'foe', 'ally'][x.t.team])}" alt="">${esc(x.t.name)}${medal(x)}</td><td>${x.k}</td><td>${x.d}</td></tr>`).join('');
     $('nrBack').disabled = r.phase !== 'lobby';
     $('netResult').hidden = false;
     if (coop || (s !== null && o.winner === s)) audio.jingle('victory'); else audio.play('lose');
   }
 
   const tag = (t) => `<b class="t${t.team}">${esc(t.owner === client.id ? T('you') : t.name)}</b>`;
-  function feed(ev) {
-    const v = ev.tank, by = ev.by;
+  function feed(ev, n = 0) {
+    const v = ev.tank, by = ev.by, x = n >= 2 ? `<em class="x">×${n}</em>` : '';
     if (isCoop()) {
       if (!v.owner) return;
       if (by && by !== v && by.owner) return post(`${tag(by)}<i class="tk" ${tip('fTeam')}>${ic('ff')}</i>${tag(v)}`);
       if (!by || by === v) return post(`<i ${tip('fSelf')}>${ic('burst')}</i>${tag(v)}`);
-      return post(`<img class="tk" src="${ctx.tankURL(by.kind)}" alt="${esc(tankName(by.kind))}"><i ${tip('fKill')}>${ic('weapon')}</i>${tag(v)}`);
+      return post(`<img class="tk" src="${ctx.tankURL(by.kind)}" alt="${esc(tankName(by.kind))}"><i ${tip('fKill')}>${ic('weapon')}</i>${tag(v)}${x}`);
     }
     if (!by) return post(`<i ${tip('fBlown')}>${ic('mines')}</i>${tag(v)}`);
     if (by === v) return post(`<i ${tip('fSelf')}>${ic('burst')}</i>${tag(v)}`);
-    post(`${tag(by)}<i class="${by.side === v.side ? 'tk' : ''}" ${tip(by.side === v.side ? 'fTeam' : 'fKill')}>${ic(by.side === v.side ? 'ff' : 'weapon')}</i>${tag(v)}`);
+    post(`${tag(by)}<i class="${by.side === v.side ? 'tk' : ''}" ${tip(by.side === v.side ? 'fTeam' : 'fKill')}>${ic(by.side === v.side ? 'ff' : 'weapon')}</i>${tag(v)}${x}`);
   }
 
   function post(html) {
@@ -607,7 +649,7 @@ export function createMulti(ctx) {
         case 'mine': audio.play('mine', pp, near); break;
         case 'fuse': if (!ev.chain) audio.play('fuse', pp, near); break;
         case 'blast': audio.play('explode', pp, 1, true); break;
-        case 'kill': audio.play('explode', pp, 1); feed(ev); break;
+        case 'kill': audio.play('explode', pp, 1); feed(ev, ctx.streak(ev, p, w)); break;
       }
     }
     w.events.length = 0;

@@ -15,9 +15,11 @@ for (const a of ARENAS) {
   const w = new World(a, { rng: seeded(1) }), [A, B] = w.spawns;
   assert.equal(A.length, SEATS, `${a.name} A 隊出生點`);
   assert.equal(B.length, SEATS, `${a.name} B 隊出生點`);
-  const reach = w.bfs(A[0].x, A[0].y).dist;
-  for (const p of [...A, ...B]) assert.ok(reach[Math.floor(p.y / CELL) * COLS + Math.floor(p.x / CELL)] >= 0, `${a.name} 有出生點走不出去`);
-  for (const p of A) for (const q of B) assert.ok(!w.sees(p.x, p.y, q.x, q.y, 2), `${a.name} 出生點 (${p.x / CELL | 0},${p.y / CELL | 0}) 和 (${q.x / CELL | 0},${q.y / CELL | 0}) 互相看得到`);
+  for (const team of a.open ? [A, B] : [[...A, ...B]]) {
+    const reach = w.bfs(team[0].x, team[0].y).dist;
+    for (const p of team) assert.ok(reach[Math.floor(p.y / CELL) * COLS + Math.floor(p.x / CELL)] >= 0, `${a.name} 有出生點走不出去`);
+  }
+  if (!a.open) for (const p of A) for (const q of B) assert.ok(!w.sees(p.x, p.y, q.x, q.y, 2), `${a.name} 出生點 (${p.x / CELL | 0},${p.y / CELL | 0}) 和 (${q.x / CELL | 0},${q.y / CELL | 0}) 互相看得到`);
 }
 
 {

@@ -52,6 +52,7 @@
 <div id="stickR" class="stick" aria-hidden="true"><i></i></div>
 <button id="btnMine" type="button" data-t-label="mine"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path class="line" d="M12 6V3M17 8l2-2M7 8L5 6"/></svg></button>
 <div id="card" role="status" hidden></div>
+<div id="streak" aria-hidden="true" hidden></div>
 
 <main id="title" class="screen">
   <div class="brand">
@@ -72,6 +73,18 @@
     <header><h2 data-t="install"></h2><button class="icon close" data-close type="button" data-t-label="close"><svg viewBox="0 0 24 24"><path class="line" d="M6 6l12 12M18 6L6 18"/></svg></button></header>
     <img class="appIcon" src="icons/icon-192.png" alt="" width="96" height="96">
     <ol id="installSteps"></ol>
+  </div>
+</section>
+
+<section class="panel" id="fullHint" hidden>
+  <div class="sheet">
+    <header><h2 data-t="full"></h2><button class="icon close" data-close type="button" data-t-label="close"><svg viewBox="0 0 24 24"><path class="line" d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+    <svg class="big" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
+    <p class="key"><kbd>F</kbd><span data-t="fullKey"></span></p>
+    <div class="acts">
+      <button class="go" id="fhGo" type="button" data-t="fullGo"></button>
+      <button type="button" data-close data-t="later"></button>
+    </div>
   </div>
 </section>
 
@@ -164,6 +177,13 @@
       <p id="lbStatus"></p>
       <button class="go" id="lbGo" type="button"></button>
     </footer>
+  </div>
+</section>
+
+<section class="panel" id="picker" hidden>
+  <div class="sheet wide">
+    <header><h2 id="pkTitle"></h2><button class="icon close" data-close type="button" data-t-label="close"><svg viewBox="0 0 24 24"><path class="line" d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+    <div class="tiles" id="pkTiles"></div>
   </div>
 </section>
 

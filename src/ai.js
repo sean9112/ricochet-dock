@@ -47,7 +47,7 @@ function aim(w, t, tgt, dt) {
   b.F.shift = w.time - b.F.time;
   rate(segs, b.F, ty.gun, tgt, null);
   if (O.raw >= FIRE + (1 - ty.wits) * 0.35 && clear(w, t, segs, ty.gun, tgt) && w.fire(t, a)) {
-    t.cool += w.rng() * 0.05;
+    t.cool += 0.12 + w.rng() * 0.14;
     b.think = 0;
   }
 }
