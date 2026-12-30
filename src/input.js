@@ -36,7 +36,10 @@ export function createInput(canvas, stickEl) {
 
   const clear = () => { held.clear(); drop(stick); drop(rs); aims.clear(); turn = spin = 0; };
 
+  const upAt = {};
+  const log = new URLSearchParams(location.search).has('keys') ? keyLog(held) : null;
   addEventListener('keydown', (e) => {
+    if (log) log(e);
     if (e.metaKey) { held.clear(); return; }
     const k = codeOf(e), shift = e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.key === 'Shift';
     if (api.active && (k || shift || e.code === 'Space')) {
@@ -44,12 +47,19 @@ export function createInput(canvas, stickEl) {
       const f = document.activeElement;
       if (f && f !== document.body && f.blur) f.blur();
     }
-    if (k) held.add(k);
+    const late = upAt[k] !== undefined && e.timeStamp < upAt[k] && upAt[k] - e.timeStamp < 1000;
+    if (k && !(e.repeat && !held.has(k)) && !late) held.add(k);
     if (e.ctrlKey || e.altKey) return;
     if (shift && api.active && !e.repeat) mines++;
     if (e.code === 'Space' && api.active && !e.repeat) shots.push(mouse.seen && !touchMode ? { sx: mouse.x, sy: mouse.y } : { pad: true });
   });
-  addEventListener('keyup', (e) => { const k = codeOf(e); if (k) held.delete(k); if (e.key === 'Meta') held.clear(); });
+  addEventListener('keyup', (e) => {
+    if (log) log(e);
+    const k = codeOf(e);
+    if (k) { held.delete(k); upAt[k] = e.timeStamp; }
+    else if (!e.code || e.keyCode === 229) held.clear();
+    if (e.key === 'Meta') held.clear();
+  });
   addEventListener('blur', clear);
   document.addEventListener('visibilitychange', () => { if (document.hidden) clear(); });
 
@@ -211,4 +221,18 @@ export function createInput(canvas, stickEl) {
     clear,
   };
   return api;
+}
+
+function keyLog(held) {
+  const el = document.createElement('pre'), rows = [];
+  el.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99;margin:0;padding:6px 8px;max-width:96vw;font:11px/1.35 ui-monospace,monospace;color:#fff;background:rgba(20,24,50,.82);border-radius:6px;pointer-events:none;white-space:pre';
+  document.body.append(el);
+  const draw = () => { el.textContent = `held: ${[...held].join(' ') || '-'}  focus: ${document.hasFocus() ? 'y' : 'n'} ${document.activeElement ? document.activeElement.tagName + (document.activeElement.id ? '#' + document.activeElement.id : '') : '-'}\n${rows.join('\n')}`; };
+  setInterval(draw, 200);
+  addEventListener('blur', () => { rows.unshift(`blur  ${performance.now().toFixed(0)}`); rows.length = Math.min(rows.length, 16); });
+  return (e) => {
+    rows.unshift(`${e.type === 'keydown' ? 'down' : 'up  '} ${(e.code || '-').padEnd(10)} ${String(e.key).padEnd(6)} ${String(e.keyCode).padStart(3)} r${e.repeat ? 1 : 0} c${e.isComposing ? 1 : 0} ${e.timeStamp.toFixed(0)} ${e.target && e.target.tagName}`);
+    rows.length = Math.min(rows.length, 16);
+    setTimeout(draw, 0);
+  };
 }
