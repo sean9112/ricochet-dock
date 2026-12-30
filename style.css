@@ -229,7 +229,6 @@ body:not([data-mode=title]) #btnInstall, body:not(.touch) #btnInstall { display:
 button.close { width: 42px; min-height: 42px; padding: 9px; border-radius: 50%; }
 
 .toggles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-body.touch .toggles { grid-template-columns: repeat(4, 1fr); }
 #settings .toggles { margin-top: 6px; }
 .opts { display: grid; grid-template-columns: fit-content(7.5em) minmax(0, 1fr); gap: 10px 12px; align-items: center; padding-top: 12px; border-top: 3px solid var(--line); text-align: left; }
 .opt { display: contents; }

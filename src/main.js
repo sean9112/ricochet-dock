@@ -28,7 +28,7 @@ function load(raw = localStorage.getItem(KEY)) {
   let got = {};
   try { got = JSON.parse(raw) || {}; } catch {}
   for (const k of Object.keys(save)) delete save[k];
-  Object.assign(save, { unlocked: 0, best: {}, run: null, seen: '', sfx: true, music: true, guide: true, vibe: true, ctrl: 'tap', triAim: 'stick', muted: false }, got);
+  Object.assign(save, { unlocked: 0, best: {}, run: null, seen: '', sfx: true, music: true, guide: true, ctrl: 'tap', triAim: 'stick', muted: false }, got);
   if (save.ctrlV !== 2 || !['tri', 'tap', 'twin'].includes(save.ctrl)) { save.ctrl = 'tap'; save.ctrlV = 2; }
   delete save.twin;
   if (!['swipe', 'stick'].includes(save.triAim)) save.triAim = 'stick';
@@ -531,7 +531,6 @@ function syncToggles() {
   audio.sfx = save.sfx;
   audio.music = save.music;
   audio.muted = save.muted;
-  haptics.on = save.vibe;
   $('btnSound').classList.toggle('muted', save.muted);
 }
 function syncKeys() {

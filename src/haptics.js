@@ -21,11 +21,10 @@ export function createHaptics() {
     label.click();
   };
   const api = {
-    on: true,
     touch: false,
     buzz(kind) {
       const k = KIND[kind], now = performance.now();
-      if (!k || !api.on || !api.touch || now - last < k.gap || now < busy) return;
+      if (!k || !api.touch || now - last < k.gap || now < busy) return;
       last = now;
       busy = now + (Array.isArray(k.ms) ? k.ms.reduce((a, b) => a + b, 0) : 0);
       try {
