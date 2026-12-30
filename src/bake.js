@@ -289,7 +289,7 @@ const HINTS = {
   twin: [[['kDragL'], 'hMove'], [['kDragR'], 'hAim'], [['kDragFar'], 'hAuto'], [['kMineBtn'], 'hMine']],
 };
 const word = (k) => (/^[a-z][A-Z]/.test(k) ? tr(k) : k);
-const hints = (kind) => (HINTS[kind] || HINTS.mouse).map(([caps, label]) => [caps.map(word), tr(label)]);
+export const hints = (kind) => (HINTS[kind] || HINTS.mouse).map(([caps, label]) => [caps.map(word), tr(label)]);
 export const hintText = () => [...new Set(Object.keys(HINTS).flatMap(hints).flat(2).join(''))].join('') + '／';
 
 export function hintImage(kind, band, px) {

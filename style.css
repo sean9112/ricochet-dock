@@ -240,6 +240,13 @@ body.touch .toggles { grid-template-columns: repeat(4, 1fr); }
 .opt select { width: 100%; min-width: 0; min-height: 42px; padding: 6px 38px 6px 12px; font: 900 16px/1.2 var(--font); color: var(--ink); background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 9l6 6 6-6' fill='none' stroke='%232a3062' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 12px center / 16px; border: var(--edge); border-radius: 10px; box-shadow: 0 4px 0 var(--ink); appearance: none; -webkit-appearance: none; cursor: pointer; }
 .opt select:focus-visible { outline: 3px solid var(--sky); outline-offset: 2px; }
 body:not(.touch) .touchOnly, body:not([data-ctrl=tri]) .triOnly { display: none; }
+#ctrlKeys { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 8px 14px; margin: 0; padding: 10px 12px; list-style: none; background: var(--track); border: var(--edge); border-radius: 12px; box-shadow: inset 0 3px 0 rgba(42, 48, 98, .12); }
+#ctrlKeys li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+#ctrlKeys .caps { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; flex: none; max-width: 70%; }
+#ctrlKeys .caps.tight { gap: 3px; }
+#ctrlKeys kbd { display: inline-grid; place-items: center; min-width: 1.9em; height: 1.9em; padding: 0 .45em; font: 900 14px/1 var(--font); color: #fff; background: var(--ink); border-radius: 6px; box-shadow: 0 3px 0 #9aa3c4; white-space: nowrap; }
+#ctrlKeys i { font-style: normal; font-weight: 900; color: #6b76a8; }
+#ctrlKeys b { font-size: 15px; line-height: 1.2; color: var(--ink); overflow-wrap: anywhere; }
 .toggles button { display: grid; gap: 6px; justify-items: center; align-content: center; padding: 12px 4px 10px; font-size: 15px; }
 .toggles button::before { content: ""; width: 22px; height: 22px; border: 3px solid var(--ink); border-radius: 50%; background: #8af0de; box-shadow: inset 0 -3px 0 rgba(20, 130, 110, .25), 0 0 0 5px rgba(138, 240, 222, .35), 0 0 16px 4px rgba(138, 240, 222, .85); }
 .toggles button[aria-pressed=false] { background-color: #e6eef0; color: #8a9cb0; }

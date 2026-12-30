@@ -2,7 +2,7 @@ import { TYPES, ORDER, STEP, START_LIVES, BONUS_EVERY, SPEED, W, H } from './con
 import { LEVELS, ZONE_OF, ZONE_RANGE, CHECK } from './levels.js';
 import { World } from './world.js';
 import { Stage } from './stage.js';
-import { hintText } from './bake.js';
+import { hintText, hints } from './bake.js';
 import { createInput } from './input.js';
 import { audio } from './audio.js';
 import { portrait } from './sprites.js';
@@ -28,10 +28,10 @@ function load(raw = localStorage.getItem(KEY)) {
   let got = {};
   try { got = JSON.parse(raw) || {}; } catch {}
   for (const k of Object.keys(save)) delete save[k];
-  Object.assign(save, { unlocked: 0, best: {}, run: null, seen: '', sfx: true, music: true, guide: true, vibe: true, ctrl: 'tap', triAim: 'swipe', muted: false }, got);
+  Object.assign(save, { unlocked: 0, best: {}, run: null, seen: '', sfx: true, music: true, guide: true, vibe: true, ctrl: 'tap', triAim: 'stick', muted: false }, got);
   if (save.ctrlV !== 2 || !['tri', 'tap', 'twin'].includes(save.ctrl)) { save.ctrl = 'tap'; save.ctrlV = 2; }
   delete save.twin;
-  if (!['swipe', 'stick'].includes(save.triAim)) save.triAim = 'swipe';
+  if (!['swipe', 'stick'].includes(save.triAim)) save.triAim = 'stick';
   if (save.run && !(save.run.level < LEVELS.length)) save.run = null;
   if (save.run) save.run.level = CHECK(save.run.level);
 }
@@ -527,11 +527,17 @@ function syncToggles() {
   document.body.dataset.ctrl = save.ctrl;
   document.body.dataset.aim = save.triAim;
   $('ctrlTip').innerHTML = t('ctrlTip', { mode: `<b>${t(CTRL[save.ctrl])}</b>` });
+  syncKeys();
   audio.sfx = save.sfx;
   audio.music = save.music;
   audio.muted = save.muted;
   haptics.on = save.vibe;
   $('btnSound').classList.toggle('muted', save.muted);
+}
+function syncKeys() {
+  const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+  $('ctrlKeys').innerHTML = hints(input ? hintMode() : 'mouse').map(([caps, label]) =>
+    `<li><span class="${caps.length > 2 ? 'caps tight' : 'caps'}">${caps.map((c) => `<kbd>${esc(c)}</kbd>`).join(caps.length > 2 ? '' : '<i>／</i>')}</span><b>${esc(label)}</b></li>`).join('');
 }
 function restart() {
   if (!run) return;
@@ -683,9 +689,10 @@ function boot(scene) {
   input.ctrl = save.ctrl;
   input.triAim = save.triAim;
   input.on('pause', pause);
-  input.on('touch', (on) => { body.classList.toggle('touch', on); haptics.touch = on; layout(true); });
+  input.on('touch', (on) => { body.classList.toggle('touch', on); haptics.touch = on; syncKeys(); layout(true); });
   body.classList.toggle('touch', input.touch);
   haptics.touch = input.touch;
+  syncKeys();
   view.onFrame = frame;
   resize();
   goTitle();
