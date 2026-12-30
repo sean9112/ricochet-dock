@@ -22,7 +22,7 @@
   --sea0: #c9f6f1;
   --sea1: #8edcf0;
   --sea2: #7cc8ee;
-  --zone: min(clamp(124px, 34vh, 280px), 40vw);
+  --zone: min(clamp(132px, 39vh, 280px), 40vw);
   --line: #cfe6e4;
 }
 
@@ -161,7 +161,7 @@ body.coop[data-mode=net] #foes { display: flex; }
 #stickR.fire::before { background: rgba(242, 181, 212, .45); border-color: var(--pink-deep); }
 #stickR.fire i { background: var(--pink); }
 .zone { position: fixed; z-index: 1; bottom: var(--edge-b, var(--safe-b)); width: var(--zone); height: var(--zone); pointer-events: none; display: none; }
-#zoneL { left: calc(var(--safe-l) * .5); }
+#zoneL { left: max(calc(var(--safe-l) * .8), 16px); }
 #zoneR { right: calc(84px + var(--safe-r)); }
 .zone::before { content: ""; position: absolute; left: 50%; top: 50%; width: min(calc(var(--zone) * .56), 116px); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; background: rgba(42, 48, 98, .1); border: 3px dashed rgba(42, 48, 98, .38); transition: opacity .15s; }
 .zone::after { content: ""; position: absolute; left: 50%; top: 50%; width: min(calc(var(--zone) * .21), 44px); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; background: rgba(255, 255, 255, .7); border: 3px solid rgba(42, 48, 98, .45); transition: opacity .15s; }
