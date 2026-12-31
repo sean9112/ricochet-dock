@@ -5,7 +5,7 @@ const MOVE = {
 };
 const CODE = { 87: 'KeyW', 65: 'KeyA', 83: 'KeyS', 68: 'KeyD', 38: 'ArrowUp', 40: 'ArrowDown', 37: 'ArrowLeft', 39: 'ArrowRight' };
 const codeOf = (e) => (MOVE[e.code] ? e.code : CODE[e.keyCode] || '');
-const REACH = 52, TURN = 0.007, FIRE_AT = 0.78, EDGE = 28;
+const REACH = 52, TURN = 0.007, FIRE_AT = 0.78, EDGE = 28, GHOST = 700;
 
 export function createInput(canvas, stickEl) {
   const held = new Set();
@@ -31,13 +31,14 @@ export function createInput(canvas, stickEl) {
   let mines = 0, turn = 0, spin = 0, spunAt = 0;
   let touchMode = matchMedia('(pointer: coarse)').matches;
   const setTouch = (on) => { if (touchMode === on) return; touchMode = on; listeners.touch.forEach((f) => f(on)); };
+  let touchAt = -1e9, drift = 0;
   let pad = { x: 0, y: 0, ax: 0, ay: 0, fire: false, mine: false, pause: false, active: false };
   const listeners = { pause: [], touch: [] };
 
   const clear = () => { held.clear(); drop(stick); drop(rs); aims.clear(); turn = spin = 0; };
 
   const upAt = {}, down = new Set();
-  const log = new URLSearchParams(location.search).has('keys') ? keyLog(held) : null;
+  const log = new URLSearchParams(location.search).has('keys') ? keyLog(held, () => touchMode) : null;
   addEventListener('keydown', (e) => {
     if (log) log(e);
     if (e.metaKey) { held.clear(); return; }
@@ -67,19 +68,21 @@ export function createInput(canvas, stickEl) {
 
   let buttons = 0;
   addEventListener('pointermove', (e) => {
-    if (e.pointerType !== 'mouse') return;
+    if (e.pointerType !== 'mouse' || e.timeStamp - touchAt < GHOST) return;
     const down = e.buttons & ~buttons;
     buttons = e.buttons;
     if (down && api.active && canvas.contains(e.target)) {
       if (down & 1) shots.push({ sx: e.clientX, sy: e.clientY });
       if (down & 2) mines++;
     }
+    if (mouse.seen) drift += Math.abs(e.clientX - mouse.x) + Math.abs(e.clientY - mouse.y);
     mouse.x = e.clientX; mouse.y = e.clientY; mouse.seen = true;
-    setTouch(false);
+    if (drift > 4 || down) setTouch(false);
   });
 
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse') {
+      if (e.timeStamp - touchAt < GHOST) return;
       buttons = e.buttons;
       mouse.x = e.clientX; mouse.y = e.clientY; mouse.seen = true;
       if (e.button === 0 && api.active) shots.push({ sx: e.clientX, sy: e.clientY });
@@ -135,9 +138,13 @@ export function createInput(canvas, stickEl) {
   document.addEventListener('touchmove', stop, { passive: false });
   document.addEventListener('gesturestart', stop, { passive: false });
   document.addEventListener('gesturechange', stop, { passive: false });
-  addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'touch') setTouch(true);
-  }, true);
+  const felt = (e) => {
+    if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
+    touchAt = e.timeStamp; drift = 0;
+    if (e.type === 'pointerdown') setTouch(true);
+  };
+  for (const type of ['pointerdown', 'pointermove', 'pointerup']) addEventListener(type, felt, true);
+  addEventListener('touchstart', (e) => { touchAt = e.timeStamp; drift = 0; setTouch(true); }, { capture: true, passive: true });
   canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -225,13 +232,21 @@ export function createInput(canvas, stickEl) {
   return api;
 }
 
-function keyLog(held) {
+function keyLog(held, touching) {
   const el = document.createElement('pre'), rows = [];
   el.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99;margin:0;padding:6px 8px;max-width:96vw;font:11px/1.35 ui-monospace,monospace;color:#fff;background:rgba(20,24,50,.82);border-radius:6px;pointer-events:none;white-space:pre';
   document.body.append(el);
-  const draw = () => { el.textContent = `held: ${[...held].join(' ') || '-'}  focus: ${document.hasFocus() ? 'y' : 'n'} ${document.activeElement ? document.activeElement.tagName + (document.activeElement.id ? '#' + document.activeElement.id : '') : '-'}\n${rows.join('\n')}`; };
+  const draw = () => { el.textContent = `touch: ${touching() ? 'y' : 'n'} mtp${navigator.maxTouchPoints}  held: ${[...held].join(' ') || '-'}  focus: ${document.hasFocus() ? 'y' : 'n'} ${document.activeElement ? document.activeElement.tagName + (document.activeElement.id ? '#' + document.activeElement.id : '') : '-'}\n${rows.join('\n')}`; };
   setInterval(draw, 200);
-  addEventListener('blur', () => { rows.unshift(`blur  ${performance.now().toFixed(0)}`); rows.length = Math.min(rows.length, 16); });
+  const add = (row) => { rows.unshift(row); rows.length = Math.min(rows.length, 16); setTimeout(draw, 0); };
+  addEventListener('blur', () => add(`blur  ${performance.now().toFixed(0)}`));
+  let moved = '', movedAt = 0;
+  const point = (e) => {
+    if (e.type === 'pointermove') { if (e.pointerType === moved && e.timeStamp - movedAt < 400) return; moved = e.pointerType; movedAt = e.timeStamp; }
+    add(`${e.type.replace('pointer', 'p-').padEnd(9)} ${String(e.pointerType || '-').padEnd(6)} b${e.buttons} ${Math.round(e.clientX)},${Math.round(e.clientY)} ${e.timeStamp.toFixed(0)}`);
+  };
+  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) addEventListener(type, point, true);
+  for (const type of ['touchstart', 'touchend']) addEventListener(type, (e) => add(`${type.padEnd(10)} n${e.touches.length} ${e.timeStamp.toFixed(0)}`), { capture: true, passive: true });
   return (e) => {
     rows.unshift(`${e.type === 'keydown' ? 'down' : 'up  '} ${(e.code || '-').padEnd(10)} ${String(e.key).padEnd(6)} ${String(e.keyCode).padStart(3)} r${e.repeat ? 1 : 0} c${e.isComposing ? 1 : 0} ${e.timeStamp.toFixed(0)} ${e.target && e.target.tagName}`);
     rows.length = Math.min(rows.length, 16);
