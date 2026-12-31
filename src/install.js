@@ -1,7 +1,7 @@
 import { t } from './i18n.js';
 
 const UA = navigator.userAgent;
-export const iOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1 && 'standalone' in navigator);
+export const iOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
 const android = /Android/.test(UA);
 const line = /\bLine\//i.test(UA);
 const inApp = line || /FBAN|FBAV|FB_IAB|Instagram|MicroMessenger|KAKAOTALK|Threads|Twitter|; wv\)/i.test(UA);
